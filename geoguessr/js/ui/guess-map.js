@@ -1,4 +1,4 @@
-// GEO-02 : carte de devinette « slippy » maison (tuiles OpenStreetMap, zoom 1–12, pan, pin, aperçu 300×180 extensible).
+// GEO-02 : carte de devinette « slippy » maison (tuiles OpenStreetMap, zoom 1–12, pan, pin). Taille et consigne : `.geo-map-slot` côté écran Partie.
 // Attribution « © OpenStreetMap contributors » toujours visible. Clavier : flèches = pan, + / − = zoom, Entrée = pin au centre.
 import { clampZoom, clampLat, fitCamera, fromViewport, linePoints, osmTileUrl, tiles, toViewport, worldSize } from './map-math.js';
 
@@ -25,19 +25,32 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
     + '<div class="geo-map-ctl"><button type="button" data-geo="zoom-out" aria-label="Zoom arrière">−</button>'
     + '<button type="button" data-geo="zoom-in" aria-label="Zoom avant">+</button>'
     + '<button type="button" class="geo-map-expand" data-geo="expand" aria-pressed="false" aria-label="Agrandir la carte">Agrandir</button></div>'
+    + '<div class="geo-map-error" data-geo="map-error" role="alert" hidden></div>'
     + '<a class="geo-map-attrib" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
   const tilesEl = container.querySelector('.geo-map-tiles');
   const canvas = container.querySelector('.geo-map-lines');
   const markersEl = container.querySelector('.geo-map-markers');
   const pinEl = container.querySelector('[data-geo="pin"]');
   const expandBtn = container.querySelector('[data-geo="expand"]');
+  const errorEl = container.querySelector('[data-geo="map-error"]');
   const ctx2d = canvas.getContext('2d');
 
+  // État de chargement des tuiles en vue (clé → 'ok' | 'error'). Une tuile en échec n'est pas retentée tant qu'elle reste en vue ;
+  // si aucune tuile en vue n'a chargé, un message explicite remplace le fond muet (la carte reste utilisable).
+  const tileStates = new Map();
+  const TILE_ERROR = 'Fond de carte indisponible : aucune tuile n’a pu être chargée (hors ligne ou réseau bloqué). '
+    + 'Vous pouvez quand même placer votre devinette sur le fond uni.';
+  const refreshTileError = () => {
+    const states = [...tileStates.values()];
+    errorEl.textContent = TILE_ERROR;
+    errorEl.hidden = !(states.includes('error') && !states.includes('ok'));
+  };
   const renderTiles = () => {
     if (!w || !h) return;
     const wanted = tiles(cam, w, h);
     const keep = new Set(wanted.map((t) => t.key));
     for (const img of [...tilesEl.children]) if (!keep.has(img.dataset.key)) img.remove();
+    for (const key of [...tileStates.keys()]) if (!keep.has(key)) tileStates.delete(key);
     for (const t of wanted) {
       let img = tilesEl.querySelector(`[data-key="${t.key}"]`);
       if (!img) {
@@ -45,7 +58,8 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
         img.dataset.key = t.key;
         img.alt = '';
         img.draggable = false;
-        img.onerror = () => { img.remove(); }; // hors ligne : tuile absente, carte toujours utilisable
+        img.onload = () => { tileStates.set(t.key, 'ok'); refreshTileError(); };
+        img.onerror = () => { img.remove(); tileStates.set(t.key, 'error'); refreshTileError(); }; // hors ligne : tuile absente, carte toujours utilisable
         img.src = tileUrl(t, cam.zoom);
         tilesEl.append(img);
       }
@@ -205,6 +219,7 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
       container.removeAttribute('role');
       container.removeAttribute('aria-label');
       container.classList.remove('geo-map', 'read-only', 'expanded');
+      tileStates.clear();
     },
   };
 }

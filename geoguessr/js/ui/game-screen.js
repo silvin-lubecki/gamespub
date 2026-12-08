@@ -5,7 +5,7 @@
 // H-GEO-5 : pendant l'exploration d'un autre siège, le panorama est masqué par un panneau opaque.
 import { esc } from '../../common/ui/svg.js';
 import { createGuessMap } from './guess-map.js';
-import { createPanorama, loadGmaps, NO_LINKS, resolveKey, saveKey } from './panorama.js';
+import { createPanorama, FATAL_ERRORS, isRequestError, loadGmaps, NO_LINKS, resolveKey, saveKey } from './panorama.js';
 
 const SEAT_COLORS = ['#2c5aa0', '#c0392b', '#1e8449', '#8e44ad'];
 const KEY_HELP = 'Créez une clé dans Google Cloud Console (API « Maps JavaScript API », restriction de référent https://silvin-lubecki.github.io/*), '
@@ -45,6 +45,22 @@ function keyPanel() {
     + '<p class="hint">Sans clé, la partie reste jouable avec la carte : explorez moins, devinez quand même, ou déclarez forfait.</p></div>';
 }
 
+// Consigne affichée au-dessus de la carte pendant l'exploration du joueur uniquement (pas pendant le tour des autres, ni en résultats).
+const HINT = 'Cliquez sur la carte pour placer votre devinette, puis validez.';
+const HINT_PINNED = 'Devinette placée : « Valider ma devinette » en bas à gauche pour confirmer, ou cliquez ailleurs sur la carte pour la déplacer.';
+
+/** Bandeau quand la requête Street View elle-même a échoué (clé, quota, réseau…) : à distinguer d'un lieu sans panorama. */
+const PANO_ERROR_REASONS = {
+  REQUEST_DENIED: 'clé Google Maps refusée (elle doit activer « Street View Static API » ou « Maps JavaScript API » avec le droit Street View).',
+  OVER_QUERY_LIMIT: 'quota Google Maps dépassé, réessayez plus tard.',
+  INVALID_REQUEST: 'requête Street View invalide.',
+  UNKNOWN_ERROR: 'erreur côté Google, réessayez.',
+  NETWORK_ERROR: 'réseau indisponible ou API Google injoignable.',
+};
+const panoErrorBanner = (status, message) => `<div class="geo-panel geo-warn geo-error" data-geo="panel" data-geo-status="${esc(status)}" role="alert">`
+  + `<p><strong>Panorama indisponible</strong> — ${esc(PANO_ERROR_REASONS[status] ?? 'erreur Street View.')} (code Google : ${esc(status)})</p>`
+  + `<p class="hint">Devinez sans image ou déclarez forfait.</p></div>`;
+
 const loadingPanel = () => '<div class="geo-panel" data-geo="panel"><p class="geo-wait" role="status">Chargement du panorama…</p></div>';
 const errorPanel = (message) => `<div class="geo-panel" data-geo="panel"><h2>Panorama indisponible</h2><p role="alert">${esc(message)}</p>`
   + '<p><button type="button" class="btn secondary" data-act="retry">Réessayer</button></p></div>';
@@ -56,7 +72,7 @@ export function mountGame(el, controller, ctx) {
     + '<div class="geo-pano" data-geo="pano" aria-label="Panorama Street View"></div>'
     + '<div class="geo-hud" data-geo="hud"></div>'
     + '<div class="geo-turn" data-geo="turn" aria-live="polite"></div>'
-    + '<div class="geo-map-slot" data-geo="map-slot"><div class="geo-map-host" data-geo="map"></div></div>'
+    + '<div class="geo-map-slot" data-geo="map-slot"><p class="geo-hint" data-geo="hint"></p><div class="geo-map-host" data-geo="map"></div></div>'
     + '<div class="geo-actions" data-geo="actions"></div>'
     + '<div class="geo-results" data-geo="results" hidden></div>'
     + '</div>';
@@ -65,6 +81,7 @@ export function mountGame(el, controller, ctx) {
   const hudEl = q('hud');
   const turnEl = q('turn');
   const slot = q('map-slot');
+  const hintEl = q('hint');
   const actions = q('actions');
   const resultsEl = q('results');
 
@@ -84,6 +101,7 @@ export function mountGame(el, controller, ctx) {
   const renderActions = (view) => {
     if (view.phase !== 'explore' || view.current !== view.you) { actions.innerHTML = ''; return; }
     const hasPin = map.pin !== null;
+    hintEl.textContent = hasPin ? HINT_PINNED : HINT;
     actions.innerHTML = `<button type="button" class="btn" data-act="guess" ${hasPin ? '' : 'disabled'}>Valider ma devinette</button>`
       + '<button type="button" class="btn secondary" data-act="timeout" title="0 point">Je ne sais pas</button>'
       + '<button type="button" class="btn secondary" data-act="quit">Quitter</button>';
@@ -91,6 +109,8 @@ export function mountGame(el, controller, ctx) {
 
   let panoNotice = '';
   let panoError = '';
+  /** Erreur Google indépendante du lieu (REQUEST_DENIED, OVER_QUERY_LIMIT) : plus aucune requête n'est tentée. */
+  let fatal = null;
 
   /** Contenu du panneau central selon l'état (H-GEO-5 : panorama masqué pendant l'exploration d'un autre siège). */
   const panelFor = (view) => {
@@ -119,6 +139,7 @@ export function mountGame(el, controller, ctx) {
     const request = ++panoRequest;
     panoState = 'loading';
     refreshTurn(view);
+    if (fatal) { panoState = 'ready'; onPanoStatus(view, fatal.status, fatal, request); return; } // la clé ou le quota ne dépend pas du lieu : pas de nouvelle requête
     try {
       const maps = await loadGmaps(key);
       if (request !== panoRequest) return;
@@ -132,12 +153,19 @@ export function mountGame(el, controller, ctx) {
     }
     refreshTurn(view);
   };
-  const onPanoStatus = (view, status, request) => {
+  const onPanoStatus = (view, status, detail = {}, request = panoRequest) => {
     if (request !== panoRequest || panoState === 'error') return;
+    // La requête elle-même a échoué (clé refusée, quota, réseau…) : raison affichée, distincte d'un lieu sans panorama.
+    if (isRequestError(status)) {
+      if (FATAL_ERRORS.includes(status)) fatal = { ...detail, status };
+      panoNotice = panoErrorBanner(status, detail.message);
+      refreshTurn(view);
+      return;
+    }
     // Sans panorama à cet endroit (lieu non couvert) : la devinette reste possible, sans image.
     const isolated = status === NO_LINKS;
     panoNotice = status === 'OK' ? ''
-      : `<div class="geo-panel geo-warn" data-geo="panel"><p role="status">${isolated ? 'Aucun panorama praticable ici' : 'Aucun panorama ici'} : devinez sans image ou déclarez forfait.</p></div>`;
+      : `<div class="geo-panel geo-warn" data-geo="panel" data-geo-status="${esc(status)}"><p role="status">${isolated ? 'Aucun panorama praticable ici' : 'Aucun panorama ici'} : devinez sans image ou déclarez forfait.</p></div>`;
     refreshTurn(view);
   };
 
@@ -149,6 +177,7 @@ export function mountGame(el, controller, ctx) {
     if (view.phase === 'explore') {
       resultsEl.hidden = true;
       slot.hidden = !mine;
+      hintEl.hidden = !mine;
       map.setEditable(mine);
       if (mine) {
         if (newTurn) { map.clearOverlays(); map.setPin(view.guesses[view.you] ?? null); }
@@ -162,6 +191,7 @@ export function mountGame(el, controller, ctx) {
     } else {
       // Résultats : lieu et devinettes sur la carte agrandie, lignes devinette → lieu.
       slot.hidden = false;
+      hintEl.hidden = true;
       map.setEditable(false);
       map.showOverlays({
         markers: [{ ...view.target, kind: 'target', label: '★' }, ...view.guesses.map((g, s) => (g ? { ...g, kind: 'guess', label: String(s + 1), seat: s } : null)).filter(Boolean)],
@@ -265,7 +295,7 @@ export const rulesHtml = () => '<h2>Règles</h2>'
   + '<ul><li>1 à 4 joueurs sur le même appareil ; en solo, les autres sièges sont des IA.</li>'
   + '<li>3, 5 ou 10 manches ; chrono optionnel par tour ; à son expiration, le tour vaut 0 point.</li>'
   + '<li>Points : 5000 × exp(−distance / 2000 km), arrondis ; 5000 si la devinette est à moins de 150 m.</li>'
-  + '<li>Carte : cliquez ou touchez pour placer le pin, glissez pour déplacer, + / − pour zoomer, « Agrandir » pour l’agrandir. Au clavier : flèches, +, −, Entrée.</li>'
+  + '<li>Carte : la carte de devinette occupe le bas à droite de l’écran, avec sa consigne ; cliquez ou touchez pour placer le pin, glissez pour déplacer, + / − pour zoomer, « Agrandir » pour l’agrandir. Au clavier : flèches, +, −, Entrée.</li>'
   + '<li>Égalité au classement : départagée par l’ordre de devinette.</li>'
   + '<li>Clé Google Maps : fournie par l’hébergeur, ou saisie dans l’écran « clé manquante » (conservée dans ce navigateur).</li></ul>'
   + '<h3>Hypothèses</h3><ol>'

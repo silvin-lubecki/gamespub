@@ -58,10 +58,24 @@ export function classifyPanorama(data) {
   return Array.isArray(data.links) && data.links.length > 0 ? 'OK' : NO_LINKS;
 }
 
+/** Statuts où la requête elle-même a échoué (et non « pas de panorama à cet endroit »). */
+export const REQUEST_ERRORS = ['INVALID_REQUEST', 'OVER_QUERY_LIMIT', 'REQUEST_DENIED', 'UNKNOWN_ERROR', 'NETWORK_ERROR'];
+/** Erreurs qui ne dépendent pas du lieu : inutile d'interroger Google pour les lieux suivants. */
+export const FATAL_ERRORS = ['OVER_QUERY_LIMIT', 'REQUEST_DENIED'];
+export const isRequestError = (status) => REQUEST_ERRORS.includes(status);
+
+/** Raison d'un échec de `getPanorama` (rejet de la promesse, ou réponse sans statut exploitable). */
+export function failureFrom(err) {
+  const code = typeof err === 'string' && REQUEST_ERRORS.includes(err) ? err : err?.status;
+  const message = typeof err?.message === 'string' ? err.message : '';
+  return { status: code || 'NETWORK_ERROR', message };
+}
+
 /** Panorama Street View dans `el` : `setPosition({lat,lng}, onStatus)`, `setPov`, `destroy()`.
  * Avant d'afficher un lieu, `StreetViewService.getPanorama` (source OUTDOOR, le plus proche) trouve le panorama extérieur le plus
  * proche ; un panorama sans aucun lien (photosphère contribuée, intérieur d'atelier…) est refusé (`NO_LINKS`) au lieu d'être affiché.
- * `onStatus(status)` reçoit `OK` une fois la position posée, `NO_LINKS`, ou le statut Google (`ZERO_RESULTS`…). */
+ * `onStatus(status, detail)` reçoit `OK` une fois la position posée, `NO_LINKS`, ou le statut Google (`ZERO_RESULTS`…) ; `detail.message`
+ * porte alors le message d'erreur de l'API, s'il existe. Un rejet de `getPanorama` (réseau…) donne `NETWORK_ERROR`. */
 export function createPanorama(el, maps) {
   const pano = new maps.StreetViewPanorama(el, {
     pov: { heading: Math.floor(Math.random() * 360), pitch: 0 },
@@ -89,12 +103,13 @@ export function createPanorama(el, maps) {
         if (current !== request) return; // un autre lieu a été demandé entre-temps
         const status = classifyPanorama(data);
         if (status === 'OK') pano.setPosition({ lat: data.location.lat, lng: data.location.lng }); // status_changed suit
-        else onStatus?.(status);
+        else onStatus?.(status, { message: typeof data?.error_message === 'string' ? data.error_message : '' });
       };
       const location = { lat: next.lat, lng: next.lng };
       Promise.resolve()
         .then(() => maps.StreetViewService.getPanorama({ location, preference: maps.StreetViewPreference?.NEAREST, source: maps.StreetViewSource?.OUTDOOR }))
-        .then(settle, () => settle({ status: 'UNKNOWN_ERROR' })); // réseau, quota… : traité comme « aucun panorama »
+        .then(settle)
+        .catch((err) => settle({ ...failureFrom(err), error_message: err?.message })); // réseau, quota, clé refusée : statut et message conservés
     },
     setPov(pov) { pano.setPov(pov); },
     destroy() { request += 1; onStatus = null; maps.event?.removeListener?.(listener); pano.unbindAll?.(); el.innerHTML = ''; },
