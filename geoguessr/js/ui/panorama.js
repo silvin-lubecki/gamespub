@@ -50,10 +50,20 @@ export function loadGmaps(key, { doc = globalThis.document, win = globalThis.win
   return loading;
 }
 
-/** Panorama Street View dans `el` : `setPosition({lat,lng})`, `setPov`, `destroy()` ; signale les lieux sans panorama. */
-export function createPanorama(el, maps, { position, onStatus } = {}) {
+/** Verdict d'une réponse de `StreetViewService.getPanorama` : `OK` (praticable), `NO_LINKS` (photosphère isolée), sinon le statut Google. */
+export const NO_LINKS = 'NO_LINKS';
+export function classifyPanorama(data) {
+  if (data?.status && data.status !== 'OK') return data.status;
+  if (!data?.location) return 'ZERO_RESULTS';
+  return Array.isArray(data.links) && data.links.length > 0 ? 'OK' : NO_LINKS;
+}
+
+/** Panorama Street View dans `el` : `setPosition({lat,lng}, onStatus)`, `setPov`, `destroy()`.
+ * Avant d'afficher un lieu, `StreetViewService.getPanorama` (source OUTDOOR, le plus proche) trouve le panorama extérieur le plus
+ * proche ; un panorama sans aucun lien (photosphère contribuée, intérieur d'atelier…) est refusé (`NO_LINKS`) au lieu d'être affiché.
+ * `onStatus(status)` reçoit `OK` une fois la position posée, `NO_LINKS`, ou le statut Google (`ZERO_RESULTS`…). */
+export function createPanorama(el, maps) {
   const pano = new maps.StreetViewPanorama(el, {
-    position,
     pov: { heading: Math.floor(Math.random() * 360), pitch: 0 },
     addressControl: false,
     fullscreenControl: false,
@@ -68,10 +78,25 @@ export function createPanorama(el, maps, { position, onStatus } = {}) {
     showRoadLabels: false,
     source: maps.StreetViewSource?.OUTDOOR,
   });
+  let onStatus = null;
+  let request = 0;
   const listener = maps.event?.addListener(pano, 'status_changed', () => onStatus?.(pano.getStatus?.() ?? 'OK'));
   return {
-    setPosition(next) { pano.setPosition(next); },
+    setPosition(next, notify) {
+      onStatus = notify ?? null;
+      const current = ++request;
+      const settle = (data) => {
+        if (current !== request) return; // un autre lieu a été demandé entre-temps
+        const status = classifyPanorama(data);
+        if (status === 'OK') pano.setPosition({ lat: data.location.lat, lng: data.location.lng }); // status_changed suit
+        else onStatus?.(status);
+      };
+      const location = { lat: next.lat, lng: next.lng };
+      Promise.resolve()
+        .then(() => maps.StreetViewService.getPanorama({ location, preference: maps.StreetViewPreference?.NEAREST, source: maps.StreetViewSource?.OUTDOOR }))
+        .then(settle, () => settle({ status: 'UNKNOWN_ERROR' })); // réseau, quota… : traité comme « aucun panorama »
+    },
     setPov(pov) { pano.setPov(pov); },
-    destroy() { maps.event?.removeListener?.(listener); pano.unbindAll?.(); el.innerHTML = ''; },
+    destroy() { request += 1; onStatus = null; maps.event?.removeListener?.(listener); pano.unbindAll?.(); el.innerHTML = ''; },
   };
 }
