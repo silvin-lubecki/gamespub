@@ -1,8 +1,7 @@
 // FICHIER GÉNÉRÉ par tools/build-spots.mjs — ne pas éditer à la main (source : data/spots-candidates.json).
-export const SPOTS_META = {"pool":"world","verified":false,"verifiedOn":null,"count":707};
+export const SPOTS_META = {"pool":"world","verified":false,"verifiedOn":null,"count":706};
 /** [lat, lng, label, country] */
 export const SPOTS = Object.freeze([
-  [-29.86, 31.02, "Durban", "Afrique du Sud"],
   [-33.91, 19.12, "Franschhoek", "Afrique du Sud"],
   [-33.96, 25.6, "Gqeberha", "Afrique du Sud"],
   [-26.2, 28.05, "Johannesburg", "Afrique du Sud"],

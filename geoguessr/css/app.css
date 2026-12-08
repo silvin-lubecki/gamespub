@@ -8,25 +8,27 @@
 
 /* Écran Partie (scène paysage 960×540, mise à l'échelle par common/ui/stage.js) */
 .geo { position: absolute; inset: 0; overflow: hidden; color: #1f2328; }
-.geo-pano { position: absolute; inset: 0; background: #4a5560; }
+/* Ordre d'empilement explicite : le widget Google crée dans .geo-pano des enfants à z-index positifs ; .geo-pano doit donc
+   être un contexte d'empilement (positionné + z-index: 0) pour qu'ils restent sous l'interface. */
+.geo-pano { position: absolute; inset: 0; z-index: 0; background: #4a5560; }
 .geo-pano > div { width: 100%; height: 100%; }
-.geo-hud { position: absolute; left: 0.75rem; top: 0.75rem; max-width: calc(100% - 1.5rem); display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; align-items: center;
+.geo-hud { z-index: 10; position: absolute; left: 0.75rem; top: 0.75rem; max-width: calc(100% - 1.5rem); display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; align-items: center;
   background: rgba(255, 255, 255, 0.92); border-radius: 0.5rem; padding: 0.3rem 0.75rem; font-size: 1rem; font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
 .geo-hud [data-geo="left"] { color: #c0392b; font-variant-numeric: tabular-nums; }
 .geo-score { color: var(--seat-color); }
-.geo-turn { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.geo-turn { z-index: 40; position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .geo-panel { pointer-events: auto; max-width: 36rem; background: rgba(255, 255, 255, 0.96); border-radius: 0.75rem; padding: 1rem 1.25rem; margin: 0 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 .geo-panel h2 { margin: 0 0 0.5rem; }
 .geo-panel.geo-warn { position: absolute; top: 4rem; left: 50%; translate: -50%; padding: 0.4rem 0.9rem; max-width: 30rem; background: #fff4d6; text-align: center; }
 .geo-wait { color: #5b636b; }
 .geo-key { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
 .geo-key input { flex: 1 1 14rem; min-width: 0; }
-.geo-actions { position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.geo-map-slot { position: absolute; right: 0.75rem; bottom: 0.75rem; width: 300px; height: 180px; transition: width 0.15s, height 0.15s; }
+.geo-actions { z-index: 30; position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.geo-map-slot { z-index: 20; position: absolute; right: 0.75rem; bottom: 0.75rem; width: 300px; height: 180px; transition: width 0.15s, height 0.15s; }
 .geo-map-slot.expanded { width: 62%; height: calc(100% - 1.5rem - 120px); }
 .geo-map-slot:not(.expanded) .geo-map-expand { opacity: 0.85; }
 .geo-map-host { width: 100%; height: 100%; }
-.geo-results { position: absolute; left: 0.75rem; top: 3.5rem; width: 34%; max-height: calc(100% - 7rem); overflow: auto; background: rgba(255, 255, 255, 0.95); border-radius: 0.75rem; padding: 0.75rem 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+.geo-results { z-index: 50; position: absolute; left: 0.75rem; top: 3.5rem; width: 34%; max-height: calc(100% - 7rem); overflow: auto; background: rgba(255, 255, 255, 0.95); border-radius: 0.75rem; padding: 0.75rem 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 .geo-results[hidden] { display: none; }
 .geo-target { margin: 0 0 0.5rem; font-size: 1.1rem; }
 .geo-target small { font-weight: 400; color: #5b636b; }

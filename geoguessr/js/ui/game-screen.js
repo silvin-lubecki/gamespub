@@ -5,7 +5,7 @@
 // H-GEO-5 : pendant l'exploration d'un autre siège, le panorama est masqué par un panneau opaque.
 import { esc } from '../../common/ui/svg.js';
 import { createGuessMap } from './guess-map.js';
-import { createPanorama, loadGmaps, resolveKey, saveKey } from './panorama.js';
+import { createPanorama, loadGmaps, NO_LINKS, resolveKey, saveKey } from './panorama.js';
 
 const SEAT_COLORS = ['#2c5aa0', '#c0392b', '#1e8449', '#8e44ad'];
 const KEY_HELP = 'Créez une clé dans Google Cloud Console (API « Maps JavaScript API », restriction de référent https://silvin-lubecki.github.io/*), '
@@ -122,13 +122,9 @@ export function mountGame(el, controller, ctx) {
     try {
       const maps = await loadGmaps(key);
       if (request !== panoRequest) return;
-      if (!panoHandle) {
-        panoHandle = createPanorama(panoEl, maps, { position, onStatus: (status) => onPanoStatus(view, status, request) });
-      } else {
-        panoHandle.setPosition(position);
-        onPanoStatus(view, 'OK', request);
-      }
       panoState = 'ready';
+      if (!panoHandle) panoHandle = createPanorama(panoEl, maps);
+      panoHandle.setPosition(position, (status) => onPanoStatus(view, status, request));
     } catch (err) {
       if (request !== panoRequest) return;
       panoState = 'error';
@@ -139,8 +135,9 @@ export function mountGame(el, controller, ctx) {
   const onPanoStatus = (view, status, request) => {
     if (request !== panoRequest || panoState === 'error') return;
     // Sans panorama à cet endroit (lieu non couvert) : la devinette reste possible, sans image.
+    const isolated = status === NO_LINKS;
     panoNotice = status === 'OK' ? ''
-      : `<div class="geo-panel geo-warn" data-geo="panel"><p role="status">Aucun panorama ici : devinez sans image ou déclarez forfait.</p></div>`;
+      : `<div class="geo-panel geo-warn" data-geo="panel"><p role="status">${isolated ? 'Aucun panorama praticable ici' : 'Aucun panorama ici'} : devinez sans image ou déclarez forfait.</p></div>`;
     refreshTurn(view);
   };
 
