@@ -39,4 +39,11 @@ export const GAMES = [
     players: '2 à 4',
     modes: ['Solo', 'En ligne'],
   },
+  {
+    slug: 'geoguessr',
+    title: 'GéoGuessr',
+    pitch: 'Vous êtes déposé quelque part dans le monde : trouvez où sur la carte.',
+    players: '1 à 4',
+    modes: ['Solo'],
+  },
 ];
