@@ -49,7 +49,7 @@ function keyPanel() {
 const HINT = 'Cliquez sur la carte pour placer votre devinette, puis validez.';
 const HINT_PINNED = 'Devinette placée : « Valider ma devinette » en bas à gauche pour confirmer, ou cliquez ailleurs sur la carte pour la déplacer.';
 
-/** Bandeau quand la requête Street View elle-même a échoué (clé, quota, réseau…) : à distinguer d'un lieu sans panorama. */
+/** Bandeau quand la requête Street View elle-même a échoué (clé, quota, réseau…) : à distinguer d'un lieu sans panorama. `message` (texte exact de l'erreur Google) est affiché sous la raison quand il existe. */
 const PANO_ERROR_REASONS = {
   REQUEST_DENIED: 'clé Google Maps refusée (elle doit activer « Street View Static API » ou « Maps JavaScript API » avec le droit Street View).',
   OVER_QUERY_LIMIT: 'quota Google Maps dépassé, réessayez plus tard.',
@@ -59,6 +59,7 @@ const PANO_ERROR_REASONS = {
 };
 const panoErrorBanner = (status, message) => `<div class="geo-panel geo-warn geo-error" data-geo="panel" data-geo-status="${esc(status)}" role="alert">`
   + `<p><strong>Panorama indisponible</strong> — ${esc(PANO_ERROR_REASONS[status] ?? 'erreur Street View.')} (code Google : ${esc(status)})</p>`
+  + (message ? `<p class="geo-error-detail">Détail : ${esc(message)}</p>` : '') // texte exact de l'erreur Google, pour le diagnostic
   + `<p class="hint">Devinez sans image ou déclarez forfait.</p></div>`;
 
 const loadingPanel = () => '<div class="geo-panel" data-geo="panel"><p class="geo-wait" role="status">Chargement du panorama…</p></div>';
@@ -145,7 +146,7 @@ export function mountGame(el, controller, ctx) {
       if (request !== panoRequest) return;
       panoState = 'ready';
       if (!panoHandle) panoHandle = createPanorama(panoEl, maps);
-      panoHandle.setPosition(position, (status) => onPanoStatus(view, status, request));
+      panoHandle.setPosition(position, (status, detail) => onPanoStatus(view, status, detail, request));
     } catch (err) {
       if (request !== panoRequest) return;
       panoState = 'error';

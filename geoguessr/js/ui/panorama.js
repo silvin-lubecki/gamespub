@@ -63,20 +63,56 @@ export const REQUEST_ERRORS = ['INVALID_REQUEST', 'OVER_QUERY_LIMIT', 'REQUEST_D
 /** Erreurs qui ne dépendent pas du lieu : inutile d'interroger Google pour les lieux suivants. */
 export const FATAL_ERRORS = ['OVER_QUERY_LIMIT', 'REQUEST_DENIED'];
 export const isRequestError = (status) => REQUEST_ERRORS.includes(status);
+/** Statuts Google qu'une réponse ou un rejet peut porter explicitement ; tout autre valeur n'est pas un verdict et donne lieu au repli. */
+const KNOWN_STATUSES = [...REQUEST_ERRORS, 'ZERO_RESULTS', 'NOT_FOUND'];
 
-/** Raison d'un échec de `getPanorama` (rejet de la promesse, ou réponse sans statut exploitable). */
+/** Texte exact d'un rejet, pour le diagnostic : `code` (numérique) puis `message` (ou `String(err)`) ; le statut est déjà affiché à part. */
+export function describeError(err) {
+  if (typeof err === 'string') return '';
+  const code = typeof err?.code === 'number' ? String(err.code) : '';
+  const text = typeof err?.message === 'string' && err.message ? err.message : err instanceof Error ? String(err) : '';
+  return [code, text].filter(Boolean).join(' — ');
+}
+
+/** Raison d'un échec de `getPanorama` (rejet, délai dépassé, ou réponse sans statut exploitable). */
 export function failureFrom(err) {
   const code = typeof err === 'string' && REQUEST_ERRORS.includes(err) ? err : err?.status;
-  const message = typeof err?.message === 'string' ? err.message : '';
-  return { status: code || 'NETWORK_ERROR', message };
+  return { status: REQUEST_ERRORS.includes(code) ? code : 'NETWORK_ERROR', message: describeError(err) };
+}
+
+/** Délai du contrôle `getPanorama` : au-delà, affichage direct du lieu (le panorama lui-même décide). */
+export const CHECK_TIMEOUT_MS = 8000;
+
+/** Interroge `StreetViewService.getPanorama` et résout sa réponse, ou rejette (statut Google de la forme à rappel, ou erreur reçue).
+ * Forme à rappel documentée par Google (`getPanorama(request, (data, status) => …)`) ; la valeur de retour n'est utilisée que si le
+ * service n'appelle pas le rappel et renvoie une promesse. Délai dépassé → rejet `CHECK_TIMEOUT` : jamais de blocage. */
+export function fetchPanorama(maps, request, { timeoutMs = CHECK_TIMEOUT_MS } = {}) {
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    let timer = null;
+    const end = (ok, value) => { if (finished) return; finished = true; clearTimeout(timer); (ok ? resolve : reject)(value); };
+    timer = setTimeout(() => end(false, { message: `getPanorama : délai dépassé (${timeoutMs} ms)` }), timeoutMs);
+    try {
+      const Service = maps.StreetViewService;
+      const service = typeof Service?.getPanorama === 'function' ? Service : new Service();
+      const returned = service.getPanorama(request, (data, status) => {
+        if (status === 'OK') end(true, data);
+        else end(false, { status, message: typeof data?.error_message === 'string' ? data.error_message : '' });
+      });
+      if (typeof returned?.then === 'function') returned.then((data) => end(true, data), (err) => end(false, err));
+    } catch (err) { end(false, err); }
+  });
 }
 
 /** Panorama Street View dans `el` : `setPosition({lat,lng}, onStatus)`, `setPov`, `destroy()`.
  * Avant d'afficher un lieu, `StreetViewService.getPanorama` (source OUTDOOR, le plus proche) trouve le panorama extérieur le plus
  * proche ; un panorama sans aucun lien (photosphère contribuée, intérieur d'atelier…) est refusé (`NO_LINKS`) au lieu d'être affiché.
- * `onStatus(status, detail)` reçoit `OK` une fois la position posée, `NO_LINKS`, ou le statut Google (`ZERO_RESULTS`…) ; `detail.message`
- * porte alors le message d'erreur de l'API, s'il existe. Un rejet de `getPanorama` (réseau…) donne `NETWORK_ERROR`. */
-export function createPanorama(el, maps) {
+ * `onStatus(status, detail)` reçoit `OK` une fois la position posée, `NO_LINKS`, ou le statut Google (`ZERO_RESULTS``…) ; `detail.message`
+ * porte alors le message d'erreur exact, s'il existe.
+ * Réponse explicite (`REQUEST_DENIED`, `OVER_QUERY_LIMIT`, `ZERO_RESULTS`, `NOT_FOUND`) → statut transmis, rien n'est affiché. Tout autre
+ * échec du contrôle (rejet inattendu, `NETWORK_ERROR`, `UNKNOWN_ERROR`, `INVALID_REQUEST`, délai) n'est pas concluant : repli sur l'affichage
+ * direct du lieu, comme avant le contrôle, et `status_changed` décide (bandeau seulement si le panorama lui-même échoue). */
+export function createPanorama(el, maps, { timeoutMs = CHECK_TIMEOUT_MS } = {}) {
   const pano = new maps.StreetViewPanorama(el, {
     pov: { heading: Math.floor(Math.random() * 360), pitch: 0 },
     addressControl: false,
@@ -94,22 +130,27 @@ export function createPanorama(el, maps) {
   });
   let onStatus = null;
   let request = 0;
-  const listener = maps.event?.addListener(pano, 'status_changed', () => onStatus?.(pano.getStatus?.() ?? 'OK'));
+  let checkFailure = ''; // message d'un contrôle non concluant, joint au bandeau si le panorama lui-même échoue ensuite
+  const listener = maps.event?.addListener(pano, 'status_changed', () => {
+    const status = pano.getStatus?.() ?? 'OK';
+    onStatus?.(status, { message: isRequestError(status) ? checkFailure : '' });
+  });
   return {
     setPosition(next, notify) {
       onStatus = notify ?? null;
       const current = ++request;
+      checkFailure = '';
       const settle = (data) => {
         if (current !== request) return; // un autre lieu a été demandé entre-temps
         const status = classifyPanorama(data);
+        const message = typeof data?.message === 'string' ? data.message : typeof data?.error_message === 'string' ? data.error_message : '';
         if (status === 'OK') pano.setPosition({ lat: data.location.lat, lng: data.location.lng }); // status_changed suit
-        else onStatus?.(status, { message: typeof data?.error_message === 'string' ? data.error_message : '' });
+        else if (isRequestError(status) && !FATAL_ERRORS.includes(status)) { checkFailure = message; pano.setPosition({ lat: next.lat, lng: next.lng }); } // repli
+        else onStatus?.(status, { message });
       };
       const location = { lat: next.lat, lng: next.lng };
-      Promise.resolve()
-        .then(() => maps.StreetViewService.getPanorama({ location, preference: maps.StreetViewPreference?.NEAREST, source: maps.StreetViewSource?.OUTDOOR }))
-        .then(settle)
-        .catch((err) => settle({ ...failureFrom(err), error_message: err?.message })); // réseau, quota, clé refusée : statut et message conservés
+      fetchPanorama(maps, { location, preference: maps.StreetViewPreference?.NEAREST, source: maps.StreetViewSource?.OUTDOOR }, { timeoutMs })
+        .then(settle, (err) => settle(KNOWN_STATUSES.includes(err?.status) ? err : failureFrom(err))); // statut Google explicite (rappel) conservé
     },
     setPov(pov) { pano.setPov(pov); },
     destroy() { request += 1; onStatus = null; maps.event?.removeListener?.(listener); pano.unbindAll?.(); el.innerHTML = ''; },

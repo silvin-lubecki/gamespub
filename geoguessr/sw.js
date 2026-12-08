@@ -2,7 +2,7 @@
 // Les trois lignes ci-dessous sont des marqueurs remplacés par `buildGame` (common/tools/build-game.mjs) : ne pas les reformater.
 // En dev (non construit), PRECACHE est vide : le service worker n'est d'ailleurs pas enregistré sur localhost.
 const CACHE_PREFIX = 'geo-';
-const CACHE_VERSION = 'geo-0.0.3';
+const CACHE_VERSION = 'geo-0.0.4';
 const PRECACHE = [
   './',
   './common/ai/turn-driver.js',
