@@ -20,14 +20,19 @@
 .geo-panel { pointer-events: auto; max-width: 36rem; background: rgba(255, 255, 255, 0.96); border-radius: 0.75rem; padding: 1rem 1.25rem; margin: 0 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 .geo-panel h2 { margin: 0 0 0.5rem; }
 .geo-panel.geo-warn { position: absolute; top: 4rem; left: 50%; translate: -50%; padding: 0.4rem 0.9rem; max-width: 30rem; background: #fff4d6; text-align: center; }
+.geo-panel.geo-warn.geo-error { background: #fde8e8; border-left: 4px solid #c0392b; text-align: left; }
+.geo-panel.geo-warn.geo-error .hint { margin: 0.3rem 0 0; }
 .geo-wait { color: #5b636b; }
 .geo-key { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
 .geo-key input { flex: 1 1 14rem; min-width: 0; }
 .geo-actions { z-index: 30; position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.geo-map-slot { z-index: 20; position: absolute; right: 0.75rem; bottom: 0.75rem; width: 300px; height: 180px; transition: width 0.15s, height 0.15s; }
-.geo-map-slot.expanded { width: 62%; height: calc(100% - 1.5rem - 120px); }
-.geo-map-slot:not(.expanded) .geo-map-expand { opacity: 0.85; }
-.geo-map-host { width: 100%; height: 100%; }
+/* Carte de devinette : près de la moitié de la scène en usage normal (elle est l'endroit où l'on répond), consigne au-dessus ; « Agrandir » → 62 %. */
+.geo-map-slot { z-index: 20; position: absolute; right: 0.75rem; bottom: 0.75rem; width: 46%; height: 54%; max-height: 24rem; display: flex; flex-direction: column; gap: 0.3rem; transition: width 0.15s, height 0.15s; }
+.geo-map-slot[hidden] { display: none; }
+.geo-map-slot.expanded { width: 62%; height: calc(100% - 1.5rem - 120px); max-height: none; }
+.geo-map-host { flex: 1; min-height: 0; width: 100%; }
+.geo-hint { margin: 0; padding: 0.35rem 0.7rem; border-radius: 0.5rem; background: #f0a500; color: #1f2328; font-size: 0.9rem; font-weight: 700; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); pointer-events: none; }
+.geo-hint[hidden] { display: none; }
 .geo-results { z-index: 50; position: absolute; left: 0.75rem; top: 3.5rem; width: 34%; max-height: calc(100% - 7rem); overflow: auto; background: rgba(255, 255, 255, 0.95); border-radius: 0.75rem; padding: 0.75rem 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
 .geo-results[hidden] { display: none; }
 .geo-target { margin: 0 0 0.5rem; font-size: 1.1rem; }
@@ -55,6 +60,8 @@
 .geo-map-ctl button { width: 2rem; height: 2rem; padding: 0; font: 700 1.1rem/1 system-ui, sans-serif; border: 1px solid #1f2328; border-radius: 0.35rem; background: #fff; color: #1f2328; cursor: pointer; }
 .geo-map-ctl .geo-map-expand { width: auto; padding: 0 0.5rem; font: 600 0.75rem/1 system-ui, sans-serif; }
 .geo-map-ctl button:focus-visible { outline: 3px solid #f0a500; }
+.geo-map-error { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 1.3rem; padding: 0.4rem 0.6rem; border-radius: 0.4rem; background: #fff4d6; color: #1f2328; font-size: 0.8rem; font-weight: 600; text-align: center; pointer-events: none; }
+.geo-map-error[hidden] { display: none; }
 .geo-map-attrib { position: absolute; right: 0; bottom: 0; padding: 0 0.3rem; background: rgba(255, 255, 255, 0.8); color: #1f2328; font-size: 0.7rem; }
 
 /* Écran Fin : carte récapitulative et tableau des manches */
