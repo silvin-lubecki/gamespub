@@ -40,7 +40,7 @@ a { color: #d0bfff; }
 :is(.solo-setup, .lobby) select { margin-left: 0.4rem; font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; }
 :is(.solo-setup, .lobby) [data-settings] { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin: 0.3rem 0 0.6rem; }
 /* Listes de lieux : cartes cliquables (bouton radio masqué mais focalisable ; la carte cochée est mise en avant). */
-.geo-pools { flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; margin: 0 0 0.4rem; padding: 0; border: 0; }
+.geo-pools { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; margin: 0 0 0.4rem; padding: 0; border: 0; }
 .geo-pools legend { padding: 0; margin-bottom: 0.45rem; font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
 :is(.solo-setup, .lobby) .geo-pool-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; padding: 0.8rem 0.5rem 0.7rem;
   border-radius: 0.9rem; cursor: pointer; text-align: center; text-transform: none; letter-spacing: 0; color: #fff;

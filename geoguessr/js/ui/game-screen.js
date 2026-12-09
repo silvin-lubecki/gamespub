@@ -13,6 +13,7 @@ import { haversineKm } from '../engine/scoring.js';
 import { SHRINK_SECONDS } from '../engine/index.js';
 import { createPanorama, FATAL_ERRORS, isRequestError, loadGmaps, resolveKey, saveKey } from './panorama.js';
 import { poolById, spotLabel } from '../spots.js';
+import { recentLimit, recordRecent } from '../recent.js';
 
 const SEAT_COLORS = ['#7950f2', '#f76707', '#2f9e44', '#1c7ed6', '#e64980', '#fab005', '#15aabf', '#82c91e'];
 export const seatColor = (seat) => SEAT_COLORS[seat % SEAT_COLORS.length];
@@ -337,6 +338,8 @@ export function mountGame(el, controller, ctx) {
       slot.hidden = false;
       slot.classList.add('results'); // avant l'ajustement de la vue : la carte a déjà sa taille finale (sans transition)
       recapBots = view.names.map((_, s) => isBot(s));
+      // Lieu vu (H-GEO-11) : mémorisé pour être tiré en dernier aux parties suivantes de cette liste.
+      recordRecent(view.settings.pool, view.target, recentLimit(poolById(view.settings.pool).spots.length));
       recap[view.round] = { target: view.target, guesses: view.guesses.slice(), roundScores: view.roundScores.slice(), dropped: (view.dropped ?? []).slice() };
       hudEl.innerHTML = hud(view, { off }); // points de la manche dans le compteur
       syncMap(view, newTurn);
@@ -473,18 +476,19 @@ export function mountRecap(doc = globalThis.document) {
 }
 
 export const rulesHtml = () => '<h2>Règles</h2>'
-  + '<p>Chaque manche vous dépose quelque part, en panorama Street View, selon la liste choisie au lancement : Paris, France, Monuments du monde, Villes du monde ou Coins perdus. Explorez (ou, avec l’option « Sans déplacement », tournez et zoomez sans quitter le point de départ), puis placez votre devinette sur la carte : plus elle est proche du lieu, plus vous marquez de points (5000 au maximum).</p>'
+  + '<p>Chaque manche vous dépose quelque part, en panorama Street View, selon la liste choisie au lancement : Paris, France, Europe, Monuments du monde, Merveilles naturelles, Villes du monde, Routes et paysages ou Coins perdus. Explorez (ou, avec l’option « Sans déplacement », tournez et zoomez sans quitter le point de départ), puis placez votre devinette sur la carte : plus elle est proche du lieu, plus vous marquez de points (5000 au maximum).</p>'
   + '<ul><li>Solo : un seul joueur, qui cherche à battre son propre total.</li>'
   + '<li>Salle : l’hôte crée la salle et partage le lien ; les joueurs (8 au plus) qui l’ouvrent apparaissent dans le salon, puis l’hôte lance la partie. Tout le monde joue la même manche en même temps ; les résultats s’affichent quand chacun a deviné, et l’hôte passe à la manche suivante. Un joueur déconnecté marque 0 point tant qu’il est absent.</li>'
   + '<li>Chrono réduit (option) : dès qu’un joueur a deviné, les autres n’ont plus que 15 secondes.</li>'
   + '<li>3, 5 ou 10 manches ; chrono optionnel par tour ; à son expiration, le tour vaut 0 point.</li>'
-  + '<li>Points : 5000 × exp(−distance / échelle), arrondis ; l’échelle suit la taille de la liste (Paris 3 km, France 200 km, monde 2000 km), et 5000 sous 25 m (Paris), 100 m (France) ou 150 m (monde).</li>'
+  + '<li>Points : 5000 × exp(−distance / échelle), arrondis ; l’échelle suit la taille de la liste (Paris 3 km, France 200 km, Europe 500 km, monde 2000 km), et 5000 sous 25 m (Paris), 100 m (France, Europe) ou 150 m (monde).</li>'
   + '<li>Carte : la mini carte est en bas à droite ; elle s’agrandit au survol (↖ / ↘ pour choisir sa taille, la punaise pour la garder ouverte). Cliquez ou touchez pour placer le pin, glissez pour déplacer, + / − pour zoomer, puis « Deviner ». Au clavier : flèches, +, −, Entrée.</li>'
+  + '<li>Tirage : des pays tous différents quand la liste le permet, et les lieux joués récemment (dans ce navigateur) ne reviennent qu’en dernier.</li>'
   + '<li>Égalité au classement : départagée par l’ordre de devinette.</li>'
   + '<li>Clé Google Maps : fournie par l’hébergeur, ou saisie dans l’écran « clé manquante » (conservée dans ce navigateur).</li></ul>'
   + '<h3>Hypothèses</h3><ol>'
   + '<li>H-GEO-1 : barème 5000 × exp(−d / échelle de la liste), 5000 sous le rayon du score parfait de la liste.</li>'
-  + '<li>H-GEO-2 : lieux tirés de la liste choisie (Paris : 10 monuments ; autres listes : 100 lieux saisis à la main), recalés sur le panorama Street View le plus proche (rayon de recherche de la liste, jusqu’à 20 km pour les coins perdus) ; un lieu sans panorama est remplacé par un autre.</li>'
+  + '<li>H-GEO-2 : lieux tirés de la liste choisie (100 lieux par liste, saisis à la main ; Paris déborde sur la petite couronne), recalés sur le panorama Street View le plus proche (rayon de recherche de la liste, jusqu’à 20 km pour les coins perdus) ; un lieu sans panorama est remplacé par un autre.</li>'
   + '<li>H-GEO-3 : pas d’adversaire IA ; l’IA (position réelle plus un bruit gaussien) ne sert qu’au mode démo.</li>'
   + '<li>H-GEO-4 : le chrono est mesuré par l’interface ; expiration → action <code>timeout</code>.</li>'
   + '<li>H-GEO-5 : les devinettes des autres sont masquées hors résultats.</li>'
@@ -492,5 +496,6 @@ export const rulesHtml = () => '<h2>Règles</h2>'
   + '<li>H-GEO-7 : « GéoGuessr » est une marque ; usage privé assumé.</li>'
   + '<li>H-GEO-8 : « Sans déplacement » retire les flèches, le clic pour avancer et les raccourcis clavier du panorama ; rotation et zoom restent permis.</li>'
   + '<li>H-GEO-9 : en salle, manches simultanées ; l’hôte compte absent (0 point, « déconnecté ») un invité déconnecté qui n’a pas encore deviné, et la manche ne l’attend plus.</li>'
-  + '<li>H-GEO-10 : « Chrono réduit » : après la première devinette d’un joueur présent, il reste au plus 15 s aux autres (même sans chrono) ; mesuré par chaque interface.</li></ol>'
+  + '<li>H-GEO-10 : « Chrono réduit » : après la première devinette d’un joueur présent, il reste au plus 15 s aux autres (même sans chrono) ; mesuré par chaque interface.</li>'
+  + '<li>H-GEO-11 : tirage : pays distincts quand la liste le permet ; les 60 derniers lieux joués de la liste, mémorisés dans ce navigateur, sont tirés en dernier ; en salle, la mémoire de l’hôte fait foi.</li></ol>'
   + '<p class="geo-notice">Clone non officiel de GéoGuessr, à usage privé et familial, sans aucune affiliation. Carte Google Maps (ou, sans clé, © OpenStreetMap contributors) ; panoramas Google Street View.</p>';

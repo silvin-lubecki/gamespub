@@ -34,19 +34,40 @@ export function normalizeSettings(raw) {
 }
 
 /** Lieux de la partie : tirage déterministe distinct dans la liste `poolId` (H-GEO-2) ; les lieux non tirés forment la réserve
- * (`spare`) qui remplace un lieu sans panorama (action `skip`). */
-export function drawTargets(totalRounds, rngState, poolId = DEFAULT_POOL) {
+ * (`spare`) qui remplace un lieu sans panorama (action `skip`).
+ * Répartition (H-GEO-11), sur la liste mélangée : d'abord les lieux pas joués récemment (`recent` : « lat,lng ») d'un pays pas encore
+ * tiré, puis les autres lieux pas joués récemment, puis les récents d'un pays nouveau, puis le reste. La réserve met aussi les lieux
+ * pas joués récemment en tête. Sans `recent`, une liste d'un seul pays (Paris, France) garde l'ordre du mélange. */
+export function drawTargets(totalRounds, rngState, poolId = DEFAULT_POOL, recent = []) {
   const shuffled = shuffleState(poolById(poolId).spots, rngState);
   const spots = shuffled.array.map(([lat, lng, label, country]) => ({ lat, lng, label, country }));
-  return { targets: spots.slice(0, totalRounds), spare: spots.slice(totalRounds), rng: shuffled.rng };
+  const seen = new Set(recent);
+  const fresh = spots.filter((s) => !seen.has(`${s.lat},${s.lng}`));
+  const stale = spots.filter((s) => seen.has(`${s.lat},${s.lng}`));
+  const targets = [];
+  const countries = new Set();
+  const pick = (list, distinct) => {
+    for (const s of list) {
+      if (targets.length >= totalRounds) return;
+      if (targets.includes(s) || (distinct && countries.has(s.country))) continue;
+      targets.push(s);
+      countries.add(s.country);
+    }
+  };
+  pick(fresh, true);
+  pick(fresh, false);
+  pick(stale, true);
+  pick(stale, false);
+  return { targets, spare: [...fresh, ...stale].filter((s) => !targets.includes(s)), rng: shuffled.rng };
 }
 
-export function createGame({ seed, names, seatCount, settings }) {
+/** `recent` (facultatif) : lieux joués récemment, tirés en dernier (H-GEO-11, fournis par l'interface de l'hôte). */
+export function createGame({ seed, names, seatCount, settings, recent = [] }) {
   const normalized = normalizeSettings(settings);
   if (!normalized) throw new Error('geoguessr: réglages invalides');
   if (!Number.isInteger(seatCount) || seatCount < 1 || names.length < seatCount) throw new Error('geoguessr: sièges invalides');
   if (normalized.totalRounds > poolById(normalized.pool).spots.length) throw new Error('geoguessr: liste de lieux trop petite');
-  const { targets, spare, rng } = drawTargets(normalized.totalRounds, seedState(seed), normalized.pool);
+  const { targets, spare, rng } = drawTargets(normalized.totalRounds, seedState(seed), normalized.pool, recent);
   return {
     v: STATE_VERSION,
     seatCount,
