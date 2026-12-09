@@ -3,7 +3,7 @@
 import { esc } from './svg.js';
 
 /** `status` : statut de la session invitée ('open' | 'lost' | 'closed'…) ; l'hôte est toujours 'open'. */
-export function netBarHtml({ role, you, status = 'open', seats }) {
+export function netBarHtml({ role, you, status = 'open', seats, noBots = false }) {
   const lines = [];
   if (role === 'guest' && status !== 'open') {
     lines.push(`<li class="net-line is-alert">${status === 'closed'
@@ -15,6 +15,7 @@ export function netBarHtml({ role, you, status = 'open', seats }) {
     if (s.delegated) {
       lines.push(`<li class="net-line">${esc(s.name)} : joué par l’IA jusqu’à son retour.</li>`);
     } else if (!s.connected) {
+      if (noBots) { lines.push(`<li class="net-line is-alert">${esc(s.name)} est déconnecté(e).</li>`); return; } // places libres : pas d'IA
       const btn = role === 'host' ? ` <button type="button" class="btn" data-net="confide" data-seat="${i}">Confier à l’IA</button>` : '';
       lines.push(`<li class="net-line is-alert">${esc(s.name)} est déconnecté(e).${btn}</li>`);
     }

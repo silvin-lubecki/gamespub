@@ -22,6 +22,8 @@ export function assertGame(game) {
   }
   if (!counts.includes(seats.default)) fail('seats.default', 'doit appartenir à counts');
   // Facultatif : nombre de joueurs de la partie à plusieurs sur un écran (`?dev=hotseat`), hors de `counts` (sièges du solo).
+  // Facultatif : salon à places libres (`open: true`) : chaque invité prend la place suivante, la partie se lance avec les présents.
+  if (seats.open !== undefined && typeof seats.open !== 'boolean') fail('seats.open', 'booléen attendu');
   if (seats.hotseat !== undefined && (!Number.isInteger(seats.hotseat) || seats.hotseat < Math.max(2, min) || seats.hotseat > max)) {
     fail('seats.hotseat', 'entier dans [max(2, min), max] attendu');
   }
@@ -47,7 +49,8 @@ export function assertGame(game) {
   if (game.settings !== undefined) {
     const s = game.settings;
     if (!isObject(s) || !isObject(s.defaults) || !isFn(s.parse) || !isFn(s.html)) fail('settings', '{ defaults, parse, html } attendu');
-    for (const n of counts) if (s.parse(s.defaults, n) === null) fail('settings.parse', `refuse les réglages par défaut pour ${n} sièges`);
+    const all = seats.open ? Array.from({ length: max - min + 1 }, (_, k) => min + k) : counts; // places libres : tout nombre de [min, max]
+    for (const n of all) if (s.parse(s.defaults, n) === null) fail('settings.parse', `refuse les réglages par défaut pour ${n} sièges`);
   }
   if (game.validateStart !== undefined && !isFn(game.validateStart)) fail('validateStart', 'fonction attendue');
   if (game.seatInfo !== undefined && !isFn(game.seatInfo)) fail('seatInfo', 'fonction attendue');

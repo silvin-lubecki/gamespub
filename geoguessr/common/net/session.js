@@ -10,6 +10,9 @@
 //  - Les événements sont marqués `by` (siège auteur) puis filtrés par siège avec `engine.redactEvents` du jeu.
 //  - Un siège invité déconnecté peut être « confié à l'IA » (`delegated`) ; le retour de l'invité reprend la main.
 //  - Les transports livrent la charge brute : chaque session la valide avec `protocol.parseMessage`.
+//  - Salon à places libres (`game.seats.open`) : chaque invité prend la première place libre (jusqu'à `max`), les places restent
+//    contiguës (une place libérée décale les suivantes, qui reçoivent un nouveau `welcome`) ; la partie se lance avec les présents
+//    (au moins deux), sans IA : ni bascule vers l'IA, ni « Confier à l'IA ».
 //  - restore() : tous les invités sont considérés déconnectés ; rev = max(rev + 1, snap.rev).
 import { withDefaults } from '../game.js';
 import { randomSeed as defaultRandomSeed } from '../engine/rng.js';
@@ -58,12 +61,13 @@ export function createHostSession(rawGame, {
   const { engine } = game;
   const protocol = createProtocol(game);
   const { COMMON_PROTOCOL, makeWelcome, makeRefused, makeLobby, makeState, makeReject, makePing, makePong, makeNewGame } = protocol;
-  const { max, counts } = game.seats;
+  const { max, min, counts } = game.seats;
+  const openSeats = game.seats.open === true;
   const levelIds = game.levels.map((l) => l.id);
   const parseSettings = (raw, n) => game.settings.parse(raw, n);
 
   const seats = Array.from({ length: max }, (_, i) => (i === 0 ? { ...blankSeat('host'), name } : blankSeat()));
-  let seatCount = game.seats.default;
+  let seatCount = openSeats ? max : game.seats.default; // places libres : toutes ouvertes jusqu'au lancement
   let settings = parseSettings(game.settings.defaults, seatCount);
   let phase = 'lobby';
   let state = null;
@@ -203,7 +207,21 @@ export function createHostSession(rawGame, {
     startDriver(newSeed);
   };
 
-  const startError = () => game.validateStart?.(seatCount, settings) ?? null;
+  const occupied = () => seats.filter((s) => s.kind !== 'open').length;
+  const startError = () => {
+    if (openSeats && phase === 'lobby') {
+      if (occupied() < 2) return 'En attente d’au moins un autre joueur.';
+      return game.validateStart?.(occupied(), settings) ?? null;
+    }
+    return game.validateStart?.(seatCount, settings) ?? null;
+  };
+  /** Places libres : regroupe les places prises en tête (l'hôte reste en 0) ; un invité déplacé reçoit son nouveau siège. */
+  const compact = () => {
+    const before = seats.slice();
+    const order = [...seats.filter((s) => s.kind !== 'open'), ...seats.filter((s) => s.kind === 'open')];
+    order.forEach((s, i) => { seats[i] = s; });
+    seats.forEach((s, i) => { if (s.conn && before.indexOf(s) !== i) s.conn.transport.send(makeWelcome(i, lobbyInfo())); });
+  };
   const inLobbyRange = (i) => phase === 'lobby' && i >= 1 && i < seatCount;
 
   return {
@@ -218,7 +236,7 @@ export function createHostSession(rawGame, {
     },
     /** Salon : nombre de sièges en jeu (`game.seats.counts`). Refusé si un invité occupe un siège ≥ n (à libérer d'abord). */
     setSeatCount(n) {
-      if (phase !== 'lobby' || !counts.includes(n)) return false;
+      if (openSeats || phase !== 'lobby' || !counts.includes(n)) return false;
       if (seats.some((s, i) => i >= n && s.kind === 'guest')) return false;
       seats.forEach((s, i) => { if (i >= n && s.kind === 'bot') Object.assign(s, blankSeat()); });
       seatCount = n;
@@ -229,7 +247,7 @@ export function createHostSession(rawGame, {
     /** Salon : Ouvert → IA niveau 1 → … → IA niveau k → Ouvert (hors invités). */
     cycleSeat(i) {
       const s = seats[i];
-      if (!inLobbyRange(i) || (s.kind !== 'open' && s.kind !== 'bot')) return false;
+      if (openSeats || !inLobbyRange(i) || (s.kind !== 'open' && s.kind !== 'bot')) return false;
       const nextLevel = s.kind === 'open' ? 0 : levelIds.indexOf(s.level) + 1;
       if (nextLevel >= levelIds.length) Object.assign(s, { kind: 'open', name: '', level: null });
       else Object.assign(s, { kind: 'bot', name: botName(i), level: levelIds[nextLevel] });
@@ -252,12 +270,14 @@ export function createHostSession(rawGame, {
       const { conn } = s;
       Object.assign(s, blankSeat());
       if (conn) { conn.transport.send(makeRefused('released')); conn.alive = false; conn.transport.close(); }
+      if (openSeats) compact();
       broadcastLobby();
       return true;
     },
     /** Lance la partie : refusée si `validateStart` donne un message ; sièges ouverts → IA du niveau par défaut. */
     start() {
       if (phase !== 'lobby' || startError() !== null) return false;
+      if (openSeats) { compact(); seatCount = occupied(); }
       seats.forEach((s, i) => {
         if (i < seatCount && s.kind === 'open') Object.assign(s, { kind: 'bot', name: botName(i), level: game.defaultLevel });
       });
@@ -278,7 +298,7 @@ export function createHostSession(rawGame, {
     /** Confie à l'IA le siège d'un invité déconnecté. */
     confide(i) {
       const s = seats[i];
-      if (phase !== 'playing' || !(i >= 1 && i < seatCount) || s.kind !== 'guest' || s.conn !== null || s.delegated) return false;
+      if (openSeats || phase !== 'playing' || !(i >= 1 && i < seatCount) || s.kind !== 'guest' || s.conn !== null || s.delegated) return false;
       s.delegated = true;
       s.level ??= game.defaultLevel;
       broadcastLobby();
@@ -309,7 +329,7 @@ export function createHostSession(rawGame, {
     },
     restore(snap) {
       const valid = snap && snap.v === SNAPSHOT_VERSION && Array.isArray(snap.seats) && snap.seats.length === max
-        && counts.includes(snap.seatCount)
+        && (openSeats ? Number.isInteger(snap.seatCount) && snap.seatCount >= min && snap.seatCount <= max : counts.includes(snap.seatCount))
         && Number.isInteger(snap.rev) && snap.rev >= 0
         && snap.seats.every((x, i) => SEAT_KINDS.includes(x?.kind) && (x.kind === 'host') === (i === 0)
           && typeof x.name === 'string' && (x.clientId === undefined || x.clientId === null || typeof x.clientId === 'string')

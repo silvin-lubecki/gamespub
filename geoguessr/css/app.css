@@ -30,21 +30,23 @@ a { color: #d0bfff; }
 .home-menu .all-games { margin-top: 0.6rem; font-weight: 700; }
 
 /* Écran « Jouer contre l'IA » : carte violette, réglages en pastilles */
-.solo-setup { gap: 0.4rem; padding: 1.1rem 1.4rem 1.3rem; border-radius: 1.1rem; background: linear-gradient(160deg, rgba(75, 43, 179, 0.9), rgba(26, 16, 70, 0.95));
+:is(.solo-setup, .lobby) { gap: 0.4rem; padding: 1.1rem 1.4rem 1.3rem; border-radius: 1.1rem; background: linear-gradient(160deg, rgba(75, 43, 179, 0.9), rgba(26, 16, 70, 0.95));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
-.solo-setup h2 { margin: 0 0 0.3rem; font: italic 900 1.7rem/1.1 system-ui, sans-serif; }
-.solo-setup p { margin: 0.15rem 0; }
-.solo-setup label { font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
-.solo-setup select { margin-left: 0.4rem; font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; }
-.solo-setup [data-settings] { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin: 0.3rem 0 0.6rem; }
+:is(.solo-setup, .lobby) h2 { margin: 0 0 0.3rem; font: italic 900 1.7rem/1.1 system-ui, sans-serif; }
+:is(.solo-setup, .lobby) p { margin: 0.15rem 0; }
+:is(.solo-setup, .lobby) label { font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
+:is(.solo-setup, .lobby) .geo-check { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; }
+:is(.solo-setup, .lobby) .geo-check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #fcc419; cursor: pointer; }
+:is(.solo-setup, .lobby) select { margin-left: 0.4rem; font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; }
+:is(.solo-setup, .lobby) [data-settings] { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin: 0.3rem 0 0.6rem; }
 /* Listes de lieux : cartes cliquables (bouton radio masqué mais focalisable ; la carte cochée est mise en avant). */
 .geo-pools { flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; margin: 0 0 0.4rem; padding: 0; border: 0; }
 .geo-pools legend { padding: 0; margin-bottom: 0.45rem; font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
-.solo-setup .geo-pool-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; padding: 0.8rem 0.5rem 0.7rem;
+:is(.solo-setup, .lobby) .geo-pool-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; padding: 0.8rem 0.5rem 0.7rem;
   border-radius: 0.9rem; cursor: pointer; text-align: center; text-transform: none; letter-spacing: 0; color: #fff;
   background: rgba(26, 16, 70, 0.7); box-shadow: inset 0 0 0 2px rgba(121, 80, 242, 0.45); transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
-.solo-setup .geo-pool-card:hover { transform: translateY(-2px); background: rgba(59, 35, 153, 0.75); }
-.solo-setup .geo-pool-card.checked, .solo-setup .geo-pool-card:has(input:checked) { background: linear-gradient(160deg, #7950f2, #4b2bb3);
+:is(.solo-setup, .lobby) .geo-pool-card:hover { transform: translateY(-2px); background: rgba(59, 35, 153, 0.75); }
+:is(.solo-setup, .lobby) .geo-pool-card.checked, :is(.solo-setup, .lobby) .geo-pool-card:has(input:checked) { background: linear-gradient(160deg, #7950f2, #4b2bb3);
   box-shadow: inset 0 0 0 3px #fecd19, 0 6px 16px rgba(0, 0, 0, 0.4); }
 .geo-pool-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .geo-pool-card:has(input:focus-visible) { outline: 3px solid #fecd19; outline-offset: 2px; }
@@ -52,6 +54,22 @@ a { color: #d0bfff; }
 .geo-pool-icon svg { display: block; width: 100%; height: 100%; }
 .geo-pool-card strong { font: italic 900 0.92rem/1.15 system-ui, sans-serif; }
 .geo-pool-card small { font: 600 0.7rem/1.25 system-ui, sans-serif; color: #d0bfff; }
+/* Salon (salle) : même carte que l'écran Jouer ; lien d'invitation, joueurs présents en pastilles. */
+.lobby h2 { margin: 0 0 0.3rem; font: italic 900 1.7rem/1.1 system-ui, sans-serif; }
+.lobby-invite { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+.lobby .lobby-link { flex: 1 1 18rem; min-height: 2.4rem; padding: 0 0.8rem; font: 600 0.85rem/1 ui-monospace, monospace; }
+.lobby .seat-count { font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
+.lobby .seat-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.2rem 0 0.6rem; }
+.lobby .seat-row { gap: 0.45rem; padding: 0.3rem 0.4rem 0.3rem 0.3rem; border: 0; border-radius: 1.4rem; background: rgba(26, 16, 70, 0.7); box-shadow: inset 0 0 0 2px rgba(121, 80, 242, 0.45); }
+.lobby .seat-chip { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font: italic 900 0.8rem/1 system-ui, sans-serif; }
+.lobby .seat-name { font: italic 800 0.9rem/1.2 system-ui, sans-serif; }
+.lobby .seat-label { display: none; }
+.lobby .seat-kind, .lobby .seat-state { font: 600 0.7rem/1.2 system-ui, sans-serif; color: #d0bfff; }
+.lobby .seat-state.is-off { color: #ffa8a8; }
+.lobby .seat-row .btn { min-height: 1.8rem; padding: 0.2rem 0.8rem; font-size: 0.7rem; }
+.lobby [data-lobby="start"] { min-width: 16rem; font-size: 1.1rem; min-height: 3rem; }
+.lobby-waiting { font: italic 700 1rem/1.3 system-ui, sans-serif; color: #d0bfff; }
+.lobby .geo-pool-card:has(input:disabled) { cursor: default; }
 .solo-setup #btn-solo-start { min-width: 16rem; font-size: 1.1rem; min-height: 3rem; }
 
 /* Règles et fin */
@@ -63,8 +81,6 @@ a { color: #d0bfff; }
 .toast { background: #2b1a6b; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 .course { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
 .course .total { font-size: 1.25rem; }
-/* GEO-01 : jeu sans salon en ligne ni reprise → boutons réseau masqués. */
-#btn-room, #btn-resume-room { display: none; }
 .geo-notice { font-style: italic; opacity: 0.8; }
 
 /* Écran Partie (scène paysage 960×540, mise à l'échelle par common/ui/stage.js) : habillage dans l'esprit de GeoGuessr (violet, texte
@@ -119,6 +135,10 @@ a { color: #d0bfff; }
   border-radius: 0.9rem; padding: 1rem 1.25rem; margin: 0 1rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); }
 .geo-panel h2 { margin: 0 0 0.5rem; font-style: italic; font-weight: 800; }
 .geo-panel .hint { color: #d0bfff; }
+.geo-panel.geo-waiting { position: absolute; top: 3.2rem; left: 50%; translate: -50%; padding: 0.45rem 1rem; max-width: 32rem; text-align: center; font-size: 0.85rem; }
+.geo-panel.geo-waiting p { margin: 0; }
+.geo-pending { color: var(--seat-color); font-weight: 700; }
+.geo-pending.off, .geo-score.off, .geo-rows li.off { opacity: 0.45; filter: grayscale(1); }
 .geo-panel.geo-warn { position: absolute; top: 3.2rem; left: 50%; translate: -50%; padding: 0.4rem 0.9rem; max-width: 30rem; text-align: center; }
 .geo-panel.geo-warn.geo-error { border-left: 4px solid #ff6b6b; text-align: left; }
 .geo-panel.geo-warn.geo-error .hint { margin: 0.3rem 0 0; }
@@ -258,3 +278,10 @@ a { color: #d0bfff; }
 .geo-table td { color: var(--geo-gold); font-weight: 800; font-style: italic; }
 .geo-end-flag { display: inline-block; width: 1.2rem; height: 0.8rem; margin-right: 0.35rem; vertical-align: -0.05rem; }
 .geo-end-flag svg { display: block; width: 100%; height: 100%; }
+
+/* Barre réseau (salle) : pastilles à droite, sous le HUD, sans masquer la carte Classement ni la barre des résultats. */
+.net-bar { position: fixed; top: 7rem; right: 3.4rem; left: auto; bottom: auto; z-index: 60; display: flex; flex-direction: column; gap: 0.3rem;
+  align-items: flex-end; margin: 0; padding: 0; list-style: none; background: none; border: 0; pointer-events: none; }
+.net-line { padding: 0.25rem 0.7rem; border-radius: 1rem; font: italic 700 0.75rem/1.3 system-ui, sans-serif; color: #fff; background: rgba(26, 16, 70, 0.9);
+  box-shadow: inset 0 0 0 2px #7950f2; pointer-events: auto; }
+.net-line.is-alert { color: #ffc9c9; box-shadow: inset 0 0 0 2px #fa5252; }
