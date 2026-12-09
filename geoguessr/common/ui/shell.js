@@ -167,7 +167,7 @@ export function startShell(rawGame, opts = {}) {
 
   function refreshBar() {
     if (!bar || !ctrl) return;
-    bar.innerHTML = netBarHtml({ role: ctrl.role, you: ctrl.you, status: ctrl.status, seats: ctrl.seats ?? [] });
+    bar.innerHTML = netBarHtml({ role: ctrl.role, you: ctrl.you, status: ctrl.status, seats: ctrl.seats ?? [], noBots: game.seats.open === true });
   }
 
   function enterGame() {

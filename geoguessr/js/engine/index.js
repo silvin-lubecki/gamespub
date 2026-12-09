@@ -1,12 +1,17 @@
-// Moteur pur et déterministe : deviner où l'on est, de manche en manche, chacun à son tour. État JSON, rng dans l'état.
+// Moteur pur et déterministe : deviner où l'on est, de manche en manche ; tous les joueurs devinent la même manche en même temps
+// (H-GEO-9), l'écran partagé (hotseat) les fait jouer dans l'ordre des sièges. État JSON, rng dans l'état.
 import { seedState, shuffleState } from '../../common/engine/rng.js';
 import { DEFAULT_POOL, POOL_IDS, poolById } from '../spots.js';
 import { haversineKm, isValidCoord, scoreForDistance } from './scoring.js';
 
-export const STATE_VERSION = 3; // 3 : listes de lieux (réglage `pool`) et barème par liste ; les parties sauvegardées avant ne sont pas reprises
+// 3 : listes de lieux (réglage `pool`) et barème par liste ; 4 : manches simultanées, joueurs absents (`dropped`), réglage `shrink`.
+// Les parties sauvegardées avant ne sont pas reprises.
+export const STATE_VERSION = 4;
+/** Chrono réduit (H-GEO-10) : secondes laissées aux autres après la première devinette de la manche. */
+export const SHRINK_SECONDS = 15;
 export const ROUND_OPTIONS = [3, 5, 10];
 export const TIMEOUT_OPTIONS = [0, 60, 120, 300];
-export const DEFAULT_SETTINGS = Object.freeze({ totalRounds: 5, timeout: 120, pool: DEFAULT_POOL });
+export const DEFAULT_SETTINGS = Object.freeze({ totalRounds: 5, timeout: 120, pool: DEFAULT_POOL, noMove: false, shrink: false });
 
 /** Réglages complets (champs absents → défaut) ou null si une valeur n'est pas proposée. */
 export function normalizeSettings(raw) {
@@ -16,8 +21,16 @@ export function normalizeSettings(raw) {
   const totalRounds = num(source.totalRounds, DEFAULT_SETTINGS.totalRounds);
   const timeout = num(source.timeout, DEFAULT_SETTINGS.timeout);
   const pool = source.pool == null || source.pool === '' ? DEFAULT_SETTINGS.pool : source.pool;
+  // Cases à cocher (H-GEO-8, H-GEO-10) : booléen du formulaire, ou chaîne d'un réglage transmis tel quel.
+  const flag = (name) => {
+    const value = source[name] == null || source[name] === '' ? DEFAULT_SETTINGS[name] : source[name];
+    return [true, false, 'true', 'false'].includes(value) ? value === true || value === 'true' : null;
+  };
+  const noMove = flag('noMove');
+  const shrink = flag('shrink');
+  if (noMove === null || shrink === null) return null;
   if (!ROUND_OPTIONS.includes(totalRounds) || !TIMEOUT_OPTIONS.includes(timeout) || !POOL_IDS.includes(pool)) return null;
-  return { totalRounds, timeout, pool };
+  return { totalRounds, timeout, pool, noMove, shrink };
 }
 
 /** Lieux de la partie : tirage déterministe distinct dans la liste `poolId` (H-GEO-2) ; les lieux non tirés forment la réserve
@@ -48,6 +61,7 @@ export function createGame({ seed, names, seatCount, settings }) {
     current: 0,
     guesses: Array(seatCount).fill(null),
     roundScores: Array(seatCount).fill(null),
+    dropped: Array(seatCount).fill(false),
     scores: Array(seatCount).fill(0),
     ranking: null,
   };
@@ -57,6 +71,7 @@ export function parseAction(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.type === 'guess') return isValidCoord(raw.lat, raw.lng) ? { type: 'guess', lat: raw.lat, lng: raw.lng } : null;
   if (raw.type === 'timeout' || raw.type === 'next' || raw.type === 'skip') return { type: raw.type };
+  if (raw.type === 'drop') return Number.isInteger(raw.seat) && raw.seat >= 0 ? { type: 'drop', seat: raw.seat } : null;
   return null;
 }
 
@@ -74,20 +89,32 @@ export function applyAction(state, seat, action) {
     const round = state.round + 1;
     return {
       ok: true,
-      state: { ...state, round, phase: 'explore', current: 0, guesses: Array(state.seatCount).fill(null), roundScores: Array(state.seatCount).fill(null) },
+      state: {
+        ...state, round, phase: 'explore', current: 0,
+        guesses: Array(state.seatCount).fill(null), roundScores: Array(state.seatCount).fill(null), dropped: Array(state.seatCount).fill(false),
+      },
       events: [{ type: 'next', round }],
     };
   }
   if (state.phase !== 'explore') return refusal('bad-phase');
-  if (seat !== state.current) return refusal('not-your-turn');
   if (action?.type === 'skip') {
     // Lieu sans panorama (constaté par le client) : remplacé par le prochain lieu de la réserve, avant toute devinette de la manche.
+    // Seul le premier siège en attente le signale (l'hôte en salle) : deux signalements du même lieu n'en sautent pas deux.
+    if (seat !== state.current) return refusal('not-your-turn');
     if (state.roundScores.some((s) => s !== null)) return refusal('bad-phase');
     if (!state.spare?.length) return refusal('no-spare');
     const targets = state.targets.slice();
     targets[state.round] = state.spare[0];
     return { ok: true, state: { ...state, targets, spare: state.spare.slice(1) }, events: [{ type: 'skip', round: state.round }] };
   }
+  let player = seat;
+  if (action?.type === 'drop') {
+    // Joueur déconnecté (H-GEO-9) : l'hôte le compte absent pour la manche, 0 point ; la manche ne l'attend plus.
+    if (seat !== 0) return refusal('not-host');
+    if (action.seat === 0 || action.seat >= state.seatCount) return refusal('bad-action');
+    player = action.seat;
+  }
+  if (state.roundScores[player] !== null) return refusal('already-played');
   const target = state.targets[state.round];
   let score = 0;
   let guess = null;
@@ -97,28 +124,30 @@ export function applyAction(state, seat, action) {
     guess = { lat: action.lat, lng: action.lng };
     score = scoreForDistance(haversineKm(guess, target), poolById(state.settings.pool));
     type = 'guess';
+  } else if (action?.type === 'drop') {
+    type = 'drop';
   } else if (action?.type !== 'timeout') {
     return refusal('bad-action');
   }
   const guesses = state.guesses.slice();
   const roundScores = state.roundScores.slice();
   const scores = state.scores.slice();
-  guesses[seat] = guess;
-  roundScores[seat] = score;
-  scores[seat] += score;
-  // Tour suivant : premier siège pas encore joué, en balayant depuis le suivant.
-  const pending = [];
-  for (let k = 1; k <= state.seatCount; k++) pending.push((seat + k) % state.seatCount);
-  const nextSeat = pending.find((s) => roundScores[s] === null);
-  const events = [{ type, seat, score }];
-  if (nextSeat === undefined) {
+  const dropped = state.dropped.slice();
+  guesses[player] = guess;
+  roundScores[player] = score;
+  scores[player] += score;
+  if (type === 'drop') dropped[player] = true;
+  // Siège « au trait » : le premier qui n'a pas encore joué (ordre de l'écran partagé, pilote d'IA) ; les autres jouent aussi.
+  const nextSeat = roundScores.findIndex((s) => s === null);
+  const events = [{ type, seat: player, score }];
+  if (nextSeat < 0) {
     events.push({ type: 'results', round: state.round });
-    return { ok: true, state: { ...state, phase: 'results', current: 0, guesses, roundScores, scores }, events };
+    return { ok: true, state: { ...state, phase: 'results', current: 0, guesses, roundScores, dropped, scores }, events };
   }
-  return { ok: true, state: { ...state, current: nextSeat, guesses, roundScores, scores }, events };
+  return { ok: true, state: { ...state, current: nextSeat, guesses, roundScores, dropped, scores }, events };
 }
 
-/** Vue d'un siège : lieu et devinettes des autres masqués hors résultats (H-GEO-5). */
+/** Vue d'un siège : lieu et devinettes des autres masqués hors résultats (H-GEO-5) ; `played` dit seulement qui a déjà joué. */
 export function viewFor(state, seat) {
   const reveal = state.phase !== 'explore';
   const target = state.targets[Math.min(state.round, state.targets.length - 1)];
@@ -134,9 +163,11 @@ export function viewFor(state, seat) {
     scores: state.scores.slice(),
     roundScores: state.roundScores.slice(),
     guesses: state.guesses.map((g, s) => (reveal || s === seat ? g : null)),
+    played: state.roundScores.map((s) => s !== null),
+    dropped: state.dropped.slice(),
     distances: reveal ? state.guesses.map((g) => (g ? Math.round(haversineKm(g, target)) : null)) : null,
-    // Le siège au trait reçoit la position (panorama, GEO-02), jamais le nom ni le pays avant les résultats.
-    target: reveal ? target : (state.phase === 'explore' && state.current === seat ? { lat: target.lat, lng: target.lng } : null),
+    // Pendant l'exploration, chaque joueur reçoit la position (panorama, GEO-02), jamais le nom ni le pays avant les résultats.
+    target: reveal ? target : { lat: target.lat, lng: target.lng },
     ranking: state.ranking ? state.ranking.slice() : null,
   };
 }

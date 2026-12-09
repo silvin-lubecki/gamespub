@@ -1,7 +1,8 @@
-// Descripteur de jeu (common/README.md) : GéoGuessr en solo (un joueur), ou à plusieurs sur le même appareil (hotseat).
+// Descripteur de jeu (common/README.md) : GéoGuessr en solo (un joueur), en salle (2 à 8 joueurs, places libres : chacun rejoint par
+// le lien, l'hôte lance avec les présents), ou à plusieurs sur le même appareil (hotseat).
 import { DEFAULT_SETTINGS, engine, normalizeSettings } from './engine/index.js';
 import { bots } from './ai/index.js';
-import { mountGame, renderEnd, rulesHtml } from './ui/game-screen.js';
+import { mountGame, renderEnd, rulesHtml, seatColor } from './ui/game-screen.js';
 import { HERO, POOL_ICONS } from './ui/icons.js';
 import { POOLS } from './spots.js';
 import { esc } from '../common/ui/svg.js';
@@ -12,11 +13,12 @@ export const game = {
   id: "geoguessr",
   title: "GéoGuessr",
   protocolVersion: 1,
-  // Solo : un seul joueur, sans adversaire IA (l'IA ne sert qu'au mode démo `?autoplay` et aux sièges déconnectés) ;
-  // à plusieurs sur un écran (`?dev=hotseat`) : 2 joueurs.
-  seats: { min: 1, max: 4, counts: [1], default: 1, hotseat: 2 },
+  // Solo : un seul joueur, sans adversaire IA (l'IA ne sert qu'au mode démo `?autoplay`) ; salle à places libres (8 au plus,
+  // sans IA) ; à plusieurs sur un écran (`?dev=hotseat`) : 2 joueurs.
+  seats: { min: 1, max: 8, counts: [1], default: 1, hotseat: 2, open: true },
   levels: [{ id: 'easy', label: 'Facile' }, { id: 'normal', label: 'Normale' }],
   defaultLevel: 'normal',
+  seatInfo: (seat) => ({ color: seatColor(seat), label: `Joueur ${seat + 1}` }), // couleurs du salon = pins de la carte
   engine,
   parseAction: engine.parseAction,
   bots,
@@ -36,7 +38,9 @@ export const game = {
         + `<strong>${esc(p.label)}</strong><small>${esc(p.blurb)} · ${p.spots.length} lieux</small></label>`).join('');
       return `<fieldset class="geo-pools"><legend>Liste de lieux</legend>${cards}</fieldset>`
         + `<label>Manches <select name="totalRounds"${disabled}>${rounds}</select></label>`
-        + `<label>Chrono par tour <select name="timeout"${disabled}>${timeouts}</select></label>`;
+        + `<label>Chrono par tour <select name="timeout"${disabled}>${timeouts}</select></label>`
+        + `<label class="geo-check"><input type="checkbox" name="noMove"${s.noMove ? ' checked' : ''}${disabled}> Sans déplacement</label>`
+        + `<label class="geo-check" title="Dès qu’un joueur a deviné, les autres n’ont plus que 15 s"><input type="checkbox" name="shrink"${s.shrink ? ' checked' : ''}${disabled}> Chrono réduit après la 1ʳᵉ devinette</label>`;
     },
   },
   ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape', soloLabel: 'Jouer', homeHero: () => HERO, tagline: 'Explorez le panorama, devinez où vous êtes.' },

@@ -97,6 +97,7 @@ export function lobbyHtml({
       + `${canShare ? '<button type="button" class="btn secondary" data-lobby="share">Partager</button>' : ''}</p>`
     : '<h2>Salon</h2>';
   const settingsHtml = game.settings?.html(settings, { editable: host, seatCount }) ?? '';
+  if (game.seats.open) return openLobbyHtml({ game, host, invite, settingsHtml, seats, seatCount, settings, startError, you, role });
   const open = seats.filter((s) => s.kind === 'open').length;
   const level = game.levels.find((l) => l.id === game.defaultLevel)?.label ?? '';
   const foot = host
@@ -107,6 +108,22 @@ export function lobbyHtml({
   return `<div class="lobby">${invite}${seatCountField(game, seatCount, host)}`
     + `${settingsHtml ? `<div class="lobby-settings" data-settings>${settingsHtml}</div>` : ''}`
     + `<ul class="seat-list">${seats.map((s, i) => seatRow(s, i, { game, role, you, seatCount, settings })).join('')}</ul>${foot}`
+    + '<p><button type="button" class="btn secondary" data-lobby="home">Accueil</button></p></div>';
+}
+
+/** Salon à places libres (`game.seats.open`) : seuls les joueurs présents sont listés, sans bascule vers l'IA ni nombre de joueurs. */
+function openLobbyHtml({ game, host, invite, settingsHtml, seats, seatCount, settings, startError, you, role }) {
+  const present = seats.map((s, i) => [s, i]).filter(([s]) => s.kind !== 'open');
+  const rows = present.map(([s, i]) => seatRow(s, i, { game, role, you, seatCount, settings })).join('');
+  const foot = host
+    ? `<button type="button" class="btn" data-lobby="start"${startError ? ' disabled' : ''}>Lancer la partie</button>`
+      + (startError ? `<p class="start-error" role="alert">${esc(startError)}</p>` : '')
+      + '<small class="hint">Les joueurs qui ouvrent le lien apparaissent ici ; lancez quand tout le monde est là.</small>'
+    : '<p class="lobby-waiting">En attente du lancement par l’hôte…</p>';
+  return `<div class="lobby lobby-open">${invite}`
+    + `${settingsHtml ? `<div class="lobby-settings" data-settings>${settingsHtml}</div>` : ''}`
+    + `<p class="seat-count">Joueurs : ${present.length} / ${game.seats.max}</p>`
+    + `<ul class="seat-list">${rows}</ul>${foot}`
     + '<p><button type="button" class="btn secondary" data-lobby="home">Accueil</button></p></div>';
 }
 

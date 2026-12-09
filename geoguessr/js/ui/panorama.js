@@ -132,7 +132,11 @@ export async function snapToPanorama(maps, location, { label = '', radii = SNAP_
   return { status: 'ZERO_RESULTS' };
 }
 
-/** Panorama Street View dans `el` : `setPosition({lat, lng, label?}, onStatus)`, `hide()`, `setPov`, `destroy()`.
+/** Options Google du déplacement : sans déplacement (H-GEO-8), ni flèches, ni clic pour avancer, ni raccourcis clavier (les flèches
+ * haut / bas avancent) ; on peut toujours tourner (glisser) et zoomer. */
+export const movementOptions = (noMove) => ({ linksControl: !noMove, clickToGo: !noMove, keyboardShortcuts: !noMove });
+
+/** Panorama Street View dans `el` : `setPosition({lat, lng, label?, radii?, noMove?}, onStatus)`, `hide()`, `setPov`, `destroy()`.
  * Chaque lieu est recalé sur le panorama extérieur le plus proche (`snapToPanorama` : 50 m, puis 200 m), affiché par son
  * identifiant (`setPano`). Le panorama est masqué (`setVisible(false)`) dès qu'un lieu est demandé et n'est rendu visible qu'au
  * `setPano` (ou au repli `setPosition`) de ce lieu, puis de nouveau masqué si `status_changed` n'est pas `OK` : jamais l'image
@@ -193,6 +197,7 @@ export function createPanorama(el, maps, { timeoutMs = CHECK_TIMEOUT_MS, warn } 
       const current = ++request;
       checkFailure = '';
       pano.setVisible(false); // plus rien du lieu précédent pendant le recalage
+      pano.setOptions?.(movementOptions(Boolean(next.noMove)));
       const location = { lat: next.lat, lng: next.lng };
       snapToPanorama(maps, location, { label: next.label, radii: next.radii ?? SNAP_RADII, timeoutMs, warn }).then((snap) => {
         if (current !== request) return; // un autre lieu a été demandé entre-temps

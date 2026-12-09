@@ -36,7 +36,9 @@ export function createProtocol(rawGame) {
   const parseLobby = (m) => {
     if (!isObject(m)) return null;
     const seats = parseSeats(m.seats);
-    if (!seats || !game.seats.counts.includes(m.seatCount)) return null;
+    // Places libres (`seats.open`) : tout nombre de [min, max] (toutes ouvertes au salon, les présents au lancement).
+    const okCount = game.seats.open ? Number.isInteger(m.seatCount) && m.seatCount >= game.seats.min && m.seatCount <= max : game.seats.counts.includes(m.seatCount);
+    if (!seats || !okCount) return null;
     const settings = isObject(m.settings) ? game.settings.parse(m.settings, m.seatCount) : null;
     return settings ? { seatCount: m.seatCount, seats, settings } : null;
   };
