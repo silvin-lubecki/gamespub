@@ -1,41 +1,89 @@
-// Écran Partie (GEO-02) : panorama Street View plein écran, carte de devinette (aperçu extensible), HUD (manche, chrono, scores),
+// Écran Partie (GEO-02) : panorama Street View plein écran, mini carte (compacte, agrandie au survol, 3 tailles, épinglable) avec son
+// bouton « Deviner », HUD à la GeoGuessr (logo, chrono mm:ss, compteur de manches et total), boutons ronds (je ne sais pas, quitter),
 // résultats de manche (lieu, devinettes, points, carte), fin (classement + carte récapitulative). Le DOM est construit une fois :
 // le panorama et la carte survivent aux rendus, seuls les textes et les panneaux sont mis à jour.
 // Chrono mesuré ici (H-GEO-4) : à son expiration l'UI envoie `timeout` pour le siège au trait.
 // H-GEO-5 : pendant l'exploration d'un autre siège, le panorama est masqué par un panneau opaque.
 import { esc } from '../../common/ui/svg.js';
 import { createGuessMap } from './guess-map.js';
-import { createPanorama, FATAL_ERRORS, isRequestError, loadGmaps, NO_LINKS, resolveKey, saveKey } from './panorama.js';
+import { supportsGoogleMap } from './google-map.js';
+import { EXIT, FINISH, FLAG, GROW, HOME, LOGO, PIN_SOLID, PLAY, PUSHPIN, SHRINK, TROPHY, avatar, flagFor, formatClock, formatDistance, formatPoints } from './icons.js';
+import { haversineKm } from '../engine/scoring.js';
+import { createPanorama, FATAL_ERRORS, isRequestError, loadGmaps, resolveKey, saveKey } from './panorama.js';
+import { poolById, spotLabel } from '../spots.js';
 
-const SEAT_COLORS = ['#2c5aa0', '#c0392b', '#1e8449', '#8e44ad'];
+const SEAT_COLORS = ['#7950f2', '#f76707', '#2f9e44', '#1c7ed6'];
+const seatColor = (seat) => SEAT_COLORS[seat % SEAT_COLORS.length];
+/** Résultats : zones de la carte plein écran couvertes par la carte Classement (gauche), le HUD (haut) et la barre (bas), en px de scène. */
+const RESULTS_PADDING = { top: 70, right: 30, bottom: 80, left: 250 };
+/** Tailles de la mini carte au survol (1 à 3), changées par les boutons ↖ / ↘. */
+const MAP_SIZES = { min: 1, max: 3, initial: 1 };
+
+/** Clé refusée par la carte Google (`gm_authFailure`) : plus de fond Google jusqu'au rechargement de la page. */
+let googleBroken = false;
+const loadedGoogle = () => { const maps = globalThis.google?.maps; return !googleBroken && supportsGoogleMap(maps) ? maps : null; };
 const KEY_HELP = 'Créez une clé dans Google Cloud Console (API « Maps JavaScript API », restriction de référent https://silvin-lubecki.github.io/*), '
   + 'puis saisissez-la ici : elle reste dans ce navigateur (localStorage « geo:key ») et remplace celle du build.';
 
 /** Historique des manches de la partie en cours, pour la carte récapitulative de l'écran Fin. */
 let recap = [];
+/** Sièges IA de la partie en cours (avatars robot de l'écran Fin). */
+let recapBots = [];
 const storage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 
-const seatStyle = (seat) => `style="--seat-color:${SEAT_COLORS[seat % SEAT_COLORS.length]}"`;
+const seatStyle = (seat) => `style="--seat-color:${seatColor(seat)}"`;
 
+/** HUD : chrono au centre (tour du joueur avec chrono), compteur de manches à droite (pin numéroté, points de chaque manche jouée,
+ * total), et scores de chaque joueur dessous quand ils sont plusieurs. */
 function hud(view) {
-  const scores = view.names.map((n, s) => `<span class="geo-score" ${seatStyle(s)}>${esc(n)} : ${view.scores[s]}</span>`).join('');
   const timer = view.phase === 'explore' && view.current === view.you && view.settings.timeout > 0
-    ? ' · <span data-geo="left" aria-label="secondes restantes"></span> s' : '';
-  return `<span data-geo="round">Manche ${view.round + 1} / ${view.totalRounds}</span>${timer} · ${scores}`;
+    ? '<div class="geo-timer" data-geo="timer"><span data-geo="left" role="timer" aria-label="temps restant"></span></div>' : '';
+  const cells = Array.from({ length: view.totalRounds }, (_, i) => {
+    const played = recap[i];
+    const state = i === view.round ? ' current' : played ? ' done' : '';
+    const points = played ? `<span class="geo-round-pts">${formatPoints(played.roundScores[view.you] ?? 0)}</span>` : '';
+    return `<li class="geo-round-cell${state}"><span class="geo-round-pin">${PIN_SOLID}<span>${i + 1}</span></span>${points}</li>`;
+  }).join('');
+  const rounds = `<div class="geo-rounds" data-geo="round"><span class="geo-sr">Manche ${view.round + 1} / ${view.totalRounds}</span>`
+    + `<span class="geo-rounds-title" aria-hidden="true">Manche</span><ol aria-hidden="true">${cells}</ol>`
+    + `<div class="geo-total"><span>Total</span><strong>${formatPoints(view.scores[view.you])}</strong></div></div>`;
+  const players = view.names.length > 1
+    ? `<ul class="geo-players">${view.names.map((n, s) => `<li class="geo-score" ${seatStyle(s)}>${esc(n)} <strong>${formatPoints(view.scores[s])}</strong></li>`).join('')}</ul>` : '';
+  return `${timer}<div class="geo-hud-right">${rounds}${players}</div>`;
 }
 
-function results(view) {
+/** Résultats de manche, à la GeoGuessr : carte plein écran (posée par `syncMap`), carte « Classement » de la manche en haut à
+ * gauche, lieu en bas à gauche, barre violette en bas (drapeau du pays, temps, distance et points du joueur, Suivant). `bots[s]` :
+ * siège IA (avatar robot) ; `time` : secondes mises par le joueur, ou null (inconnu). */
+function results(view, { bots = [], time = null } = {}) {
   const t = view.target;
-  const rows = view.names.map((n, s) => {
-    const g = view.guesses[s];
-    const text = g ? `${view.distances[s]} km` : 'temps écoulé';
-    return `<li ${seatStyle(s)}><span class="geo-dot" aria-hidden="true"></span>${esc(n)} : ${text} → <strong>${view.roundScores[s]}</strong> points</li>`;
+  const km = (s) => (view.guesses[s] ? haversineKm(view.guesses[s], t) : null);
+  const order = view.names.map((_, s) => s).sort((a, b) => (view.roundScores[b] ?? 0) - (view.roundScores[a] ?? 0) || a - b);
+  const rows = order.map((s, rank) => {
+    const d = km(s);
+    return `<li data-seat="${s}" ${seatStyle(s)}><span class="geo-rank">${rank + 1}</span><span class="geo-avatar">${avatar(bots[s])}</span>`
+      + `<span class="geo-name">${esc(view.names[s])}<small>${d === null ? 'temps écoulé' : formatDistance(d)}</small></span>`
+      + `<strong>${formatPoints(view.roundScores[s] ?? 0)}</strong></li>`;
   }).join('');
+  const board = `<section class="geo-card geo-board" aria-label="Classement de la manche"><span class="geo-card-icon" aria-hidden="true">${TROPHY}</span>`
+    + `<h2>Classement</h2><p class="geo-card-sub">Manche ${view.round + 1} / ${view.totalRounds} · ${esc(poolById(view.settings.pool).label)}</p><ol class="geo-rows">${rows}</ol></section>`;
+  const place = `<section class="geo-card geo-place"><span class="geo-card-icon" aria-hidden="true">${FINISH}</span>`
+    + `<h2 class="geo-target">C’était : <strong>${esc(t.label)}</strong> <small>(${esc(t.country)})</small></h2></section>`;
+  const stat = (label, value, cls = '') => `<div class="geo-stat${cls}"><span>${label}</span><strong>${value}</strong></div>`;
+  const you = view.you;
+  const d = km(you);
   const last = view.round + 1 >= view.totalRounds;
   const next = view.you === 0
-    ? `<button type="button" class="btn" data-act="next">${last ? 'Voir le classement' : 'Manche suivante'}</button>`
+    ? `<button type="button" class="geo-next" data-act="next">${PLAY}<span>${last ? 'Voir le classement' : 'Suivant'}</span></button>`
     : `<p class="geo-wait">${esc(view.names[0])} lance la ${last ? 'fin' : 'manche suivante'}.</p>`;
-  return `<h2 class="geo-target">C’était : <strong>${esc(t.label)}</strong> <small>(${esc(t.country)})</small></h2><ul class="geo-rows">${rows}</ul>${next}`;
+  const bar = '<div class="geo-bar" data-geo="bar">'
+    + `<button type="button" class="geo-round-btn" data-act="quit" aria-label="Quitter" title="Quitter">${HOME}</button>`
+    + `<span class="geo-bar-flag" title="${esc(t.country)}" aria-label="${esc(t.country)}">${flagFor(t.country)}</span>`
+    + (time === null ? '' : stat('Temps', formatClock(time)))
+    + stat('Distance', d === null ? '—' : formatDistance(d))
+    + stat('Points', formatPoints(view.roundScores[you] ?? 0), ' gold')
+    + `${next}</div>`;
+  return board + place + bar;
 }
 
 function keyPanel() {
@@ -45,9 +93,9 @@ function keyPanel() {
     + '<p class="hint">Sans clé, la partie reste jouable avec la carte : explorez moins, devinez quand même, ou déclarez forfait.</p></div>';
 }
 
-// Consigne affichée au-dessus de la carte pendant l'exploration du joueur uniquement (pas pendant le tour des autres, ni en résultats).
-const HINT = 'Cliquez sur la carte pour placer votre devinette, puis validez.';
-const HINT_PINNED = 'Devinette placée : « Valider ma devinette » en bas à gauche pour confirmer, ou cliquez ailleurs sur la carte pour la déplacer.';
+// Bouton sous la carte (comme GeoGuessr) : grisé tant que le pin n'est pas posé, puis vert.
+const GUESS_IDLE = 'Placez votre pin sur la carte';
+const GUESS_READY = 'Deviner';
 
 /** Bandeau quand la requête Street View elle-même a échoué (clé, quota, réseau…) : à distinguer d'un lieu sans panorama. `message` (texte exact de l'erreur Google) est affiché sous la raison quand il existe. */
 const PANO_ERROR_REASONS = {
@@ -71,9 +119,15 @@ export function mountGame(el, controller, ctx) {
   recap = [];
   el.innerHTML = '<div class="geo">'
     + '<div class="geo-pano" data-geo="pano" aria-label="Panorama Street View"></div>'
+    + `<div class="geo-logo" aria-hidden="true">${LOGO}</div>`
     + '<div class="geo-hud" data-geo="hud"></div>'
     + '<div class="geo-turn" data-geo="turn" aria-live="polite"></div>'
-    + '<div class="geo-map-slot" data-geo="map-slot"><p class="geo-hint" data-geo="hint"></p><div class="geo-map-host" data-geo="map"></div></div>'
+    + `<div class="geo-map-slot" data-geo="map-slot" data-size="${MAP_SIZES.initial}">`
+    + '<div class="geo-map-tools" data-geo="map-tools">'
+    + `<button type="button" data-map="grow" aria-label="Agrandir la carte">${GROW}</button>`
+    + `<button type="button" data-map="shrink" aria-label="Réduire la carte">${SHRINK}</button>`
+    + `<button type="button" data-map="pin" aria-pressed="false" aria-label="Garder la carte ouverte">${PUSHPIN}</button></div>`
+    + '<div class="geo-map-host" data-geo="map"></div><div class="geo-guess-bar" data-geo="guess-bar"></div></div>'
     + '<div class="geo-actions" data-geo="actions"></div>'
     + '<div class="geo-results" data-geo="results" hidden></div>'
     + '</div>';
@@ -82,7 +136,8 @@ export function mountGame(el, controller, ctx) {
   const hudEl = q('hud');
   const turnEl = q('turn');
   const slot = q('map-slot');
-  const hintEl = q('hint');
+  const mapHost = q('map');
+  const guessBar = q('guess-bar');
   const actions = q('actions');
   const resultsEl = q('results');
 
@@ -95,18 +150,58 @@ export function mountGame(el, controller, ctx) {
   let panoState = 'idle'; // 'loading' | 'ready' | 'error' | 'missing'
   const clearTimer = () => { if (timer !== null) clearInterval(timer); timer = null; };
 
-  const map = createGuessMap(q('map'), {
-    onSelect: () => renderActions(controller.getView()),
-  });
-
+  const quitButton = `<button type="button" class="geo-round-btn" data-act="quit" aria-label="Quitter" title="Quitter">${EXIT}</button>`;
   const renderActions = (view) => {
-    if (view.phase !== 'explore' || view.current !== view.you) { actions.innerHTML = ''; return; }
-    const hasPin = map.pin !== null;
-    hintEl.textContent = hasPin ? HINT_PINNED : HINT;
-    actions.innerHTML = `<button type="button" class="btn" data-act="guess" ${hasPin ? '' : 'disabled'}>Valider ma devinette</button>`
-      + '<button type="button" class="btn secondary" data-act="timeout" title="0 point">Je ne sais pas</button>'
-      + '<button type="button" class="btn secondary" data-act="quit">Quitter</button>';
+    if (view.phase !== 'explore' || view.current !== view.you) { guessBar.innerHTML = ''; actions.innerHTML = ''; return; } // résultats : Quitter est dans la barre
+    const hasPin = Boolean(map?.pin);
+    guessBar.innerHTML = `<button type="button" class="geo-guess${hasPin ? ' ready' : ''}" data-act="guess" ${hasPin ? '' : 'disabled'}>${hasPin ? GUESS_READY : GUESS_IDLE}</button>`;
+    actions.innerHTML = `<button type="button" class="geo-round-btn" data-act="timeout" aria-label="Je ne sais pas" title="Je ne sais pas (0 point)">${FLAG}</button>${quitButton}`;
   };
+
+  // Carte : fond Google dès que la Maps JavaScript API est chargée (sinon, ou sans clé, ou clé refusée : tuiles OSM). Tant que l'API
+  // charge, pas de carte (évite un fond OSM remplacé une seconde plus tard) ; le pin non validé survit à un changement de fond.
+  let map = null;
+  const isBot = (s) => Boolean(controller.seats?.[s]?.bot);
+  // Temps mis par chaque humain pour deviner (barre de résultats) : « manche:siège » → secondes.
+  const times = new Map();
+  let turnStartedAt = 0;
+  const recordTime = (view) => {
+    if (view.phase === 'explore' && view.current === view.you) times.set(`${view.round}:${view.current}`, (Date.now() - turnStartedAt) / 1000);
+  };
+  const syncMap = (view, fresh) => {
+    if (!map) return;
+    const mine = view.phase === 'explore' && view.current === view.you;
+    if (view.phase === 'explore') {
+      map.setEditable(mine);
+      // Nouveau tour : vue de départ de la liste (Paris, France ou monde ; pas celle, zoomée, des résultats précédents), pin du siège.
+      if (mine && fresh) { map.clearOverlays(); map.setView(poolById(view.settings.pool).camera); map.setPinColor(seatColor(view.you)); map.setPin(view.guesses[view.you] ?? null); }
+      return;
+    }
+    // Résultats : lieu et devinettes sur la carte agrandie, lignes devinette → lieu.
+    map.setEditable(false);
+    map.showOverlays({
+      markers: [{ ...view.target, kind: 'target', label: '★' }, ...view.guesses.map((g, s) => (g ? { ...g, kind: 'guess', label: String(s + 1), seat: s, bot: isBot(s) } : null)).filter(Boolean)],
+      lines: view.guesses.map((g, s) => (g ? { from: g, to: view.target, color: seatColor(s) } : null)).filter(Boolean),
+      padding: RESULTS_PADDING,
+    });
+  };
+  const buildMap = (maps) => {
+    const kind = maps ? 'google' : 'osm';
+    if (map?.kind === kind) return;
+    const pending = map?.pin ?? null;
+    map?.destroy();
+    map = createGuessMap(mapHost, { maps, seatColor, camera: poolById(controller.getView().settings.pool).camera, onSelect: () => renderActions(controller.getView()) });
+    const view = controller.getView();
+    syncMap(view, true);
+    if (pending && view.phase === 'explore' && view.current === view.you) map.setPin(pending);
+    renderActions(view);
+  };
+  const previousAuthFailure = globalThis.gm_authFailure;
+  // Appelé par Google quand la clé est refusée pour la carte : retour aux tuiles OSM.
+  globalThis.gm_authFailure = () => { googleBroken = true; if (map?.kind === 'google') buildMap(null); previousAuthFailure?.(); };
+  const startKey = resolveKey(storage());
+  if (loadedGoogle() || !startKey) buildMap(loadedGoogle());
+  else loadGmaps(startKey).then((maps) => buildMap(loadedGoogle() ?? (supportsGoogleMap(maps) && !googleBroken ? maps : null)), () => buildMap(null));
 
   let panoNotice = '';
   let panoError = '';
@@ -135,6 +230,7 @@ export function mountGame(el, controller, ctx) {
     if (panoPosition && panoPosition.lat === position.lat && panoPosition.lng === position.lng) { refreshTurn(view); return; }
     panoPosition = position;
     panoNotice = '';
+    panoHandle?.hide(); // plus rien du lieu précédent : le panorama ne réapparaît qu'au setPano du nouveau lieu
     const key = resolveKey(storage());
     if (!key) { panoState = 'missing'; refreshTurn(view); return; }
     const request = ++panoRequest;
@@ -143,10 +239,13 @@ export function mountGame(el, controller, ctx) {
     if (fatal) { panoState = 'ready'; onPanoStatus(view, fatal.status, fatal, request); return; } // la clé ou le quota ne dépend pas du lieu : pas de nouvelle requête
     try {
       const maps = await loadGmaps(key);
+      if (map?.kind !== 'google' && supportsGoogleMap(maps) && !googleBroken) buildMap(maps); // clé saisie en cours de partie
       if (request !== panoRequest) return;
       panoState = 'ready';
       if (!panoHandle) panoHandle = createPanorama(panoEl, maps);
-      panoHandle.setPosition(position, (status, detail) => onPanoStatus(view, status, detail, request));
+      // Le nom du lieu ne sert qu'aux avertissements de la console (jamais affiché avant les résultats, H-GEO-5).
+      const label = spotLabel(position.lat, position.lng) ?? '';
+      panoHandle.setPosition({ ...position, label, radii: poolById(view.settings.pool).radii }, (status, detail) => onPanoStatus(view, status, detail, request));
     } catch (err) {
       if (request !== panoRequest) return;
       panoState = 'error';
@@ -158,30 +257,33 @@ export function mountGame(el, controller, ctx) {
     if (request !== panoRequest || panoState === 'error') return;
     // La requête elle-même a échoué (clé refusée, quota, réseau…) : raison affichée, distincte d'un lieu sans panorama.
     if (isRequestError(status)) {
-      if (FATAL_ERRORS.includes(status)) fatal = { ...detail, status };
+      if (FATAL_ERRORS.includes(status)) { fatal = { ...detail, status }; if (map?.kind === 'google') { googleBroken = true; buildMap(null); } }
       panoNotice = panoErrorBanner(status, detail.message);
       refreshTurn(view);
       return;
     }
-    // Sans panorama à cet endroit (lieu non couvert) : la devinette reste possible, sans image.
-    const isolated = status === NO_LINKS;
-    panoNotice = status === 'OK' ? ''
-      : `<div class="geo-panel geo-warn" data-geo="panel" data-geo-status="${esc(status)}"><p role="status">${isolated ? 'Aucun panorama praticable ici' : 'Aucun panorama ici'} : devinez sans image ou déclarez forfait.</p></div>`;
-    refreshTurn(view);
+    if (status === 'OK') { panoNotice = ''; refreshTurn(view); return; }
+    // Aucun panorama à 200 m (avertissement déjà dans la console) : lieu suivant de la réserve (action `skip`). Sans réserve, ou
+    // après une devinette de la manche, le moteur refuse : la devinette reste possible, sans image.
+    Promise.resolve(controller.act({ type: 'skip' })).then((r) => {
+      if (r?.ok || request !== panoRequest) return;
+      panoNotice = `<div class="geo-panel geo-warn" data-geo="panel" data-geo-status="${esc(status)}"><p role="status">Aucun panorama ici : devinez sans image ou déclarez forfait.</p></div>`;
+      refreshTurn(view);
+    });
   };
 
   const render = (view) => {
     hudEl.innerHTML = hud(view);
     const mine = view.phase === 'explore' && view.current === view.you;
-    const turn = `${view.phase}:${view.round}:${view.current}`;
+    // Le lieu fait partie du tour : après un `skip` (lieu remplacé), chrono et pin repartent de zéro.
+    const turn = `${view.phase}:${view.round}:${view.current}:${view.target ? `${view.target.lat},${view.target.lng}` : ''}`;
     const newTurn = turn !== turnKey;
     if (view.phase === 'explore') {
       resultsEl.hidden = true;
       slot.hidden = !mine;
-      hintEl.hidden = !mine;
-      map.setEditable(mine);
+      slot.classList.remove('results');
+      syncMap(view, newTurn);
       if (mine) {
-        if (newTurn) { map.clearOverlays(); map.setPin(view.guesses[view.you] ?? null); }
         showPanorama(view);
       } else {
         panoRequest += 1; // un robot explore : le lieu reste masqué
@@ -190,22 +292,22 @@ export function mountGame(el, controller, ctx) {
       }
       renderActions(view);
     } else {
-      // Résultats : lieu et devinettes sur la carte agrandie, lignes devinette → lieu.
       slot.hidden = false;
-      hintEl.hidden = true;
-      map.setEditable(false);
-      map.showOverlays({
-        markers: [{ ...view.target, kind: 'target', label: '★' }, ...view.guesses.map((g, s) => (g ? { ...g, kind: 'guess', label: String(s + 1), seat: s } : null)).filter(Boolean)],
-        lines: view.guesses.map((g, s) => (g ? { from: g, to: view.target, color: SEAT_COLORS[s % SEAT_COLORS.length] } : null)).filter(Boolean),
-      });
-      resultsEl.innerHTML = results(view);
-      resultsEl.hidden = false;
-      actions.innerHTML = '<button type="button" class="btn secondary" data-act="quit">Quitter</button>';
-      turnEl.innerHTML = '';
+      slot.classList.add('results'); // avant l'ajustement de la vue : la carte a déjà sa taille finale (sans transition)
+      recapBots = view.names.map((_, s) => isBot(s));
       recap[view.round] = { target: view.target, guesses: view.guesses.slice(), roundScores: view.roundScores.slice() };
+      hudEl.innerHTML = hud(view); // points de la manche dans le compteur
+      syncMap(view, newTurn);
+      resultsEl.innerHTML = results(view, { bots: view.names.map((_, s) => isBot(s)), time: times.get(`${view.round}:${view.you}`) ?? null });
+      resultsEl.hidden = false;
+      renderActions(view);
+      turnEl.innerHTML = '';
     }
-    if (newTurn) { turnKey = turn; arm(view); }
-    else { const out = hudEl.querySelector('[data-geo="left"]'); if (out && view.settings.timeout > 0) out.textContent = String(left); }
+    if (newTurn) { turnKey = turn; turnStartedAt = Date.now(); arm(view); }
+    else {
+      const out = hudEl.querySelector('[data-geo="left"]');
+      if (out && view.settings.timeout > 0) { out.textContent = formatClock(left); hudEl.querySelector('[data-geo="timer"]')?.classList.toggle('low', left <= 10); }
+    }
   };
 
   // Chrono armé pour un tour donné ; silencieux pendant l'exploration des autres.
@@ -216,8 +318,9 @@ export function mountGame(el, controller, ctx) {
     left = view.settings.timeout;
     const tick = () => {
       const out = hudEl.querySelector('[data-geo="left"]');
-      if (out) out.textContent = String(left);
-      if (left === 0) { clearTimer(); turnKey = null; controller.act({ type: 'timeout' }); return; }
+      if (out) out.textContent = formatClock(left);
+      hudEl.querySelector('[data-geo="timer"]')?.classList.toggle('low', left <= 10);
+      if (left === 0) { clearTimer(); turnKey = null; recordTime(controller.getView()); controller.act({ type: 'timeout' }); return; }
       left -= 1;
     };
     tick();
@@ -234,12 +337,27 @@ export function mountGame(el, controller, ctx) {
     panoPosition = null;
     render(controller.getView());
   };
+  const sizeMap = (delta) => {
+    const size = Math.max(MAP_SIZES.min, Math.min(MAP_SIZES.max, Number(slot.dataset.size) + delta));
+    slot.dataset.size = String(size);
+  };
   const onClick = (e) => {
+    const tool = e.target.closest('[data-map]')?.dataset.map;
+    if (tool === 'grow' || tool === 'shrink') { sizeMap(tool === 'grow' ? 1 : -1); return; }
+    if (tool === 'pin') {
+      const on = slot.classList.toggle('pinned');
+      e.target.closest('[data-map]').setAttribute('aria-pressed', String(on));
+      return;
+    }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'guess') {
-      if (!map.pin) { ctx.toast('Placez votre devinette sur la carte.'); return; }
+      if (!map?.pin) { ctx.toast('Placez votre devinette sur la carte.'); return; }
+      recordTime(controller.getView());
       controller.act({ type: 'guess', lat: map.pin.lat, lng: map.pin.lng });
-    } else if (act === 'next' || act === 'timeout') controller.act({ type: act });
+    } else if (act === 'next' || act === 'timeout') {
+      if (act === 'timeout') recordTime(controller.getView());
+      controller.act({ type: act });
+    }
     else if (act === 'retry') { panoPosition = null; panoState = 'idle'; render(controller.getView()); }
     else if (act === 'quit') ctx.onQuit();
   };
@@ -254,7 +372,9 @@ export function mountGame(el, controller, ctx) {
       panoRequest += 1;
       panoHandle?.destroy();
       panoHandle = null;
-      map.destroy();
+      map?.destroy();
+      map = null;
+      globalThis.gm_authFailure = previousAuthFailure;
       el.removeEventListener('submit', onSubmit);
       el.removeEventListener('click', onClick);
       el.innerHTML = '';
@@ -263,18 +383,21 @@ export function mountGame(el, controller, ctx) {
 }
 
 export const renderEnd = (view) => {
-  const rows = view.ranking.map((s, rank) => `<li ${seatStyle(s)}>${rank + 1}. ${esc(view.names[s])} : ${view.scores[s]} points</li>`).join('');
+  const rows = view.ranking.map((s, rank) => `<li data-seat="${s}" ${seatStyle(s)}><span class="geo-rank">${rank + 1}</span>`
+    + `<span class="geo-avatar">${avatar(recapBots[s])}</span><span class="geo-name">${esc(view.names[s])}</span>`
+    + `<strong>${formatPoints(view.scores[s])}</strong></li>`).join('');
   const rounds = recap.map((r, i) => {
     if (!r) return '';
-    const cells = r.guesses.map((g, s) => `<td ${seatStyle(s)}>${g ? `${r.roundScores[s]} pts` : 'forfait'}</td>`).join('');
-    return `<tr><th>Manche ${i + 1}<br><small>${esc(r.target.label)} (${esc(r.target.country)})</small></th>${cells}</tr>`;
+    const cells = r.guesses.map((g, s) => `<td ${seatStyle(s)}>${g ? formatPoints(r.roundScores[s]) : 'forfait'}</td>`).join('');
+    return `<tr><th><span class="geo-end-flag">${flagFor(r.target.country)}</span>Manche ${i + 1}<br><small>${esc(r.target.label)}</small></th>${cells}</tr>`;
   }).join('');
-  const head = view.names.map((n) => `<th>${esc(n)}</th>`).join('');
+  const head = view.names.map((n, s) => `<th ${seatStyle(s)}>${esc(n)}</th>`).join('');
   // L'écran Fin est inséré par la coquille après ce retour : la carte récapitulative se monte au tour suivant.
   globalThis.setTimeout?.(() => mountRecap(), 0);
-  return `<h2>Victoire de ${esc(view.names[view.ranking[0]])}</h2><ol class="geo-rows">${rows}</ol>`
+  return `<div class="geo-end"><header class="geo-end-head"><span class="geo-card-icon" aria-hidden="true">${TROPHY}</span>`
+    + `<h2>Victoire de ${esc(view.names[view.ranking[0]])}</h2><p class="geo-card-sub">${esc(poolById(view.settings.pool).label)} · ${view.totalRounds} manches</p></header><ol class="geo-rows">${rows}</ol>`
     + `<div class="geo-recap" data-geo="recap"><div class="geo-map-host geo-recap-map" data-geo="recap-map"></div>`
-    + (recap.length ? `<table class="geo-table"><thead><tr><th>Lieu</th>${head}</tr></thead><tbody>${rounds}</tbody></table>` : '') + '</div>';
+    + (recap.length ? `<table class="geo-table"><thead><tr><th>Lieu</th>${head}</tr></thead><tbody>${rounds}</tbody></table>` : '') + '</div></div>';
 };
 
 /** Monte la carte récapitulative (tous les lieux, devinettes reliées) une fois l'écran Fin inséré dans le document. */
@@ -282,29 +405,29 @@ export function mountRecap(doc = globalThis.document) {
   const host = doc?.querySelector?.('[data-geo="recap-map"]');
   if (!host || !recap.length) return null;
   const target = recap.filter(Boolean);
-  const map = createGuessMap(host);
+  const map = createGuessMap(host, { maps: loadedGoogle(), seatColor });
   map.setEditable(false);
   map.showOverlays({
     markers: target.map((r, i) => ({ ...r.target, kind: 'target', label: String(i + 1) })),
-    lines: target.flatMap((r, i) => r.guesses.map((g, s) => (g ? { from: g, to: r.target, color: SEAT_COLORS[s % SEAT_COLORS.length] } : null)).filter(Boolean)),
+    lines: target.flatMap((r) => r.guesses.map((g, s) => (g ? { from: g, to: r.target, color: seatColor(s) } : null)).filter(Boolean)),
   });
   return map;
 }
 
 export const rulesHtml = () => '<h2>Règles</h2>'
-  + '<p>Chaque manche vous dépose quelque part dans le monde, en panorama Street View. Explorez, puis placez votre devinette sur la carte : plus elle est proche du lieu, plus vous marquez de points (5000 au maximum). Le meilleur total après la dernière manche gagne.</p>'
-  + '<ul><li>1 à 4 joueurs sur le même appareil ; en solo, les autres sièges sont des IA.</li>'
+  + '<p>Chaque manche vous dépose quelque part, en panorama Street View, selon la liste choisie au lancement : Paris, France, Monuments du monde, Villes du monde ou Coins perdus. Explorez, puis placez votre devinette sur la carte : plus elle est proche du lieu, plus vous marquez de points (5000 au maximum).</p>'
+  + '<ul><li>Solo : un seul joueur, qui cherche à battre son propre total.</li>'
   + '<li>3, 5 ou 10 manches ; chrono optionnel par tour ; à son expiration, le tour vaut 0 point.</li>'
-  + '<li>Points : 5000 × exp(−distance / 2000 km), arrondis ; 5000 si la devinette est à moins de 150 m.</li>'
-  + '<li>Carte : la carte de devinette occupe le bas à droite de l’écran, avec sa consigne ; cliquez ou touchez pour placer le pin, glissez pour déplacer, + / − pour zoomer, « Agrandir » pour l’agrandir. Au clavier : flèches, +, −, Entrée.</li>'
+  + '<li>Points : 5000 × exp(−distance / échelle), arrondis ; l’échelle suit la taille de la liste (Paris 3 km, France 200 km, monde 2000 km), et 5000 sous 25 m (Paris), 100 m (France) ou 150 m (monde).</li>'
+  + '<li>Carte : la mini carte est en bas à droite ; elle s’agrandit au survol (↖ / ↘ pour choisir sa taille, la punaise pour la garder ouverte). Cliquez ou touchez pour placer le pin, glissez pour déplacer, + / − pour zoomer, puis « Deviner ». Au clavier : flèches, +, −, Entrée.</li>'
   + '<li>Égalité au classement : départagée par l’ordre de devinette.</li>'
   + '<li>Clé Google Maps : fournie par l’hébergeur, ou saisie dans l’écran « clé manquante » (conservée dans ce navigateur).</li></ul>'
   + '<h3>Hypothèses</h3><ol>'
-  + '<li>H-GEO-1 : barème 5000 × exp(−d / 2000 km), 5000 sous 150 m.</li>'
-  + '<li>H-GEO-2 : lieux tirés d’un pool de plusieurs centaines de spots curés, sans tirage planétaire.</li>'
-  + '<li>H-GEO-3 : les IA devinent la position réelle plus un bruit gaussien.</li>'
+  + '<li>H-GEO-1 : barème 5000 × exp(−d / échelle de la liste), 5000 sous le rayon du score parfait de la liste.</li>'
+  + '<li>H-GEO-2 : lieux tirés de la liste choisie (Paris : 10 monuments ; autres listes : 100 lieux saisis à la main), recalés sur le panorama Street View le plus proche (rayon de recherche de la liste, jusqu’à 20 km pour les coins perdus) ; un lieu sans panorama est remplacé par un autre.</li>'
+  + '<li>H-GEO-3 : pas d’adversaire IA ; l’IA (position réelle plus un bruit gaussien) ne sert qu’au mode démo.</li>'
   + '<li>H-GEO-4 : le chrono est mesuré par l’interface ; expiration → action <code>timeout</code>.</li>'
   + '<li>H-GEO-5 : écran partagé, les devinettes des autres sont masquées hors résultats.</li>'
   + '<li>H-GEO-6 : égalité départagée par l’ordre de devinette.</li>'
   + '<li>H-GEO-7 : « GéoGuessr » est une marque ; usage privé assumé.</li></ol>'
-  + '<p class="geo-notice">Clone non officiel de GéoGuessr, à usage privé et familial, sans aucune affiliation. Carte © OpenStreetMap contributors ; panoramas Google Street View.</p>';
+  + '<p class="geo-notice">Clone non officiel de GéoGuessr, à usage privé et familial, sans aucune affiliation. Carte Google Maps (ou, sans clé, © OpenStreetMap contributors) ; panoramas Google Street View.</p>';

@@ -1,5 +1,9 @@
-// IA « bruit » (H-GEO-3) : devinent la position réelle du lieu, décalée d'un bruit gaussien déterministe.
-// Facile σ ≈ 400 km, Normale σ ≈ 40 km. En phase de résultats, le siège hôte passe à la manche suivante.
+// IA « bruit » (H-GEO-3, mode démo et tests) : devinent la position réelle du lieu, décalée d'un bruit gaussien déterministe.
+// Sur les listes du monde, Facile σ ≈ 400 km, Normale σ ≈ 40 km ; σ suit l'échelle du barème de la liste (Paris : 0,6 km et 60 m).
+// En phase de résultats, le siège hôte passe à la manche suivante.
+import { poolById } from '../spots.js';
+import { WORLD_SCALE_KM } from '../engine/scoring.js';
+
 export const SIGMA_KM = Object.freeze({ easy: 400, normal: 40 });
 const KM_PER_DEG_LAT = 111.32;
 
@@ -29,7 +33,8 @@ export const bots = {
   chooseAction(state, seat, level, rng) {
     if (state.phase !== 'explore') return { type: 'next' };
     if (state.roundScores[seat] !== null) return null;
-    return { type: 'guess', ...noisyGuess(state.targets[state.round], SIGMA_KM[level] ?? SIGMA_KM.normal, rng) };
+    const scale = poolById(state.settings?.pool).scaleKm / WORLD_SCALE_KM;
+    return { type: 'guess', ...noisyGuess(state.targets[state.round], (SIGMA_KM[level] ?? SIGMA_KM.normal) * scale, rng) };
   },
   fallback: (state) => (state.phase === 'explore' ? { type: 'timeout' } : { type: 'next' }),
 };

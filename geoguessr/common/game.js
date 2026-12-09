@@ -21,6 +21,10 @@ export function assertGame(game) {
     fail('seats.counts', 'entiers strictement croissants dans [min, max] attendus');
   }
   if (!counts.includes(seats.default)) fail('seats.default', 'doit appartenir à counts');
+  // Facultatif : nombre de joueurs de la partie à plusieurs sur un écran (`?dev=hotseat`), hors de `counts` (sièges du solo).
+  if (seats.hotseat !== undefined && (!Number.isInteger(seats.hotseat) || seats.hotseat < Math.max(2, min) || seats.hotseat > max)) {
+    fail('seats.hotseat', 'entier dans [max(2, min), max] attendu');
+  }
 
   if (!Array.isArray(game.levels) || game.levels.length === 0) fail('levels', 'liste non vide attendue');
   const ids = new Set();

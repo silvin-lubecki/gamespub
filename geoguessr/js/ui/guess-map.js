@@ -1,12 +1,20 @@
-// GEO-02 : carte de devinette « slippy » maison (tuiles OpenStreetMap, zoom 1–12, pan, pin). Taille et consigne : `.geo-map-slot` côté écran Partie.
-// Attribution « © OpenStreetMap contributors » toujours visible. Clavier : flèches = pan, + / − = zoom, Entrée = pin au centre.
+// GEO-02 : carte de devinette. Fond Google (`google.maps.Map`, js/ui/google-map.js) quand la Maps JavaScript API est chargée, sinon
+// carte « slippy » maison (tuiles OpenStreetMap, zoom 1–12, pan, pin) : même API, mêmes marqueurs (js/ui/map-markers.js).
+// Taille, boutons de taille et bouton « Deviner » : `.geo-map-slot` côté écran Partie.
+// OSM : attribution « © OpenStreetMap contributors » toujours visible. Clavier : flèches = pan, + / − = zoom, Entrée = pin au centre.
 import { clampZoom, clampLat, fitCamera, fromViewport, linePoints, osmTileUrl, tiles, toViewport, worldSize } from './map-math.js';
+import { anchorOf, anchorTransform, markerHtml, pinHtml, zoomControlsHtml } from './map-markers.js';
+import { createGoogleMap, supportsGoogleMap } from './google-map.js';
 
-const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a6 6 0 0 0-6 6c0 4.5 6 12 6 12s6-7.5 6-12a6 6 0 0 0-6-6zm0 8.5A2.5 2.5 0 1 1 12 5.5a2.5 2.5 0 0 1 0 5z"/></svg>';
+export const initialCamera = () => ({ lat: 20, lng: 10, zoom: 1 });
+export const defaultSeatColor = () => '#7950f2';
 
-const initialCamera = () => ({ lat: 20, lng: 10, zoom: 1 });
+/** Fond Google si `maps` le permet (Maps JavaScript API chargée, avec `Map` et `OverlayView`), sinon tuiles OSM. */
+export function createGuessMap(container, options = {}) {
+  return supportsGoogleMap(options.maps) ? createGoogleMap(container, options.maps, options) : createOsmMap(container, options);
+}
 
-export function createGuessMap(container, { camera = initialCamera(), onSelect, tileUrl = osmTileUrl } = {}) {
+export function createOsmMap(container, { camera = initialCamera(), onSelect, tileUrl = osmTileUrl, seatColor = defaultSeatColor } = {}) {
   const doc = container.ownerDocument;
   let cam = { ...camera };
   let pin = null;
@@ -21,17 +29,14 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
   container.setAttribute('aria-label', 'Carte de devinette. Flèches : déplacer la carte. Plus et moins : zoom. Entrée : placer la devinette au centre.');
   container.innerHTML = '<div class="geo-map-tiles" aria-hidden="true"></div><canvas class="geo-map-lines" aria-hidden="true"></canvas>'
     + '<div class="geo-map-markers"></div>'
-    + `<div class="geo-map-pin" data-geo="pin" hidden>${PIN_SVG}</div>`
-    + '<div class="geo-map-ctl"><button type="button" data-geo="zoom-out" aria-label="Zoom arrière">−</button>'
-    + '<button type="button" data-geo="zoom-in" aria-label="Zoom avant">+</button>'
-    + '<button type="button" class="geo-map-expand" data-geo="expand" aria-pressed="false" aria-label="Agrandir la carte">Agrandir</button></div>'
+    + `<div class="geo-map-pin" data-geo="pin" hidden>${pinHtml()}</div>`
+    + zoomControlsHtml()
     + '<div class="geo-map-error" data-geo="map-error" role="alert" hidden></div>'
     + '<a class="geo-map-attrib" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
   const tilesEl = container.querySelector('.geo-map-tiles');
   const canvas = container.querySelector('.geo-map-lines');
   const markersEl = container.querySelector('.geo-map-markers');
   const pinEl = container.querySelector('[data-geo="pin"]');
-  const expandBtn = container.querySelector('[data-geo="expand"]');
   const errorEl = container.querySelector('[data-geo="map-error"]');
   const ctx2d = canvas.getContext('2d');
 
@@ -48,13 +53,15 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
   const renderTiles = () => {
     if (!w || !h) return;
     const wanted = tiles(cam, w, h);
-    const keep = new Set(wanted.map((t) => t.key));
-    for (const img of [...tilesEl.children]) if (!keep.has(img.dataset.key)) img.remove();
-    for (const key of [...tileStates.keys()]) if (!keep.has(key)) tileStates.delete(key);
+    const keepSlots = new Set(wanted.map((t) => t.slot));
+    const keepKeys = new Set(wanted.map((t) => t.key));
+    for (const img of [...tilesEl.children]) if (!keepSlots.has(img.dataset.slot)) img.remove();
+    for (const key of [...tileStates.keys()]) if (!keepKeys.has(key)) tileStates.delete(key);
     for (const t of wanted) {
-      let img = tilesEl.querySelector(`[data-key="${t.key}"]`);
+      let img = tilesEl.querySelector(`[data-slot="${t.slot}"]`);
       if (!img) {
         img = doc.createElement('img');
+        img.dataset.slot = t.slot;
         img.dataset.key = t.key;
         img.alt = '';
         img.draggable = false;
@@ -71,10 +78,11 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
     canvas.width = w;
     canvas.height = h;
     ctx2d.clearRect(0, 0, w, h);
-    ctx2d.lineWidth = 2;
+    ctx2d.lineWidth = 2.5;
+    ctx2d.setLineDash([6, 5]);
     for (const line of overlays.lines) {
       const pts = linePoints(line.from, line.to);
-      ctx2d.strokeStyle = line.color ?? '#1f2328';
+      ctx2d.strokeStyle = line.color ?? '#3b1f8c';
       ctx2d.beginPath();
       let prev = null;
       for (const p of pts) {
@@ -84,27 +92,28 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
       }
       ctx2d.stroke();
     }
-    markersEl.innerHTML = overlays.markers.map((m, i) => `<div class="geo-map-marker ${m.kind}" style="--seat:${m.seat ?? 0}" data-geo="marker"><span>${m.label ?? ''}</span></div>`).join('');
-    overlays.markers.forEach((m, i) => place(markersEl.children[i], m.lat, m.lng, m.kind === 'target' ? 12 : 14));
+    markersEl.innerHTML = overlays.markers.map((m) => markerHtml(m, seatColor)).join('');
+    overlays.markers.forEach((m, i) => place(markersEl.children[i], m.lat, m.lng, anchorOf(m)));
   };
-  const place = (node, lat, lng) => {
+  const place = (node, lat, lng, anchor = 'bottom') => {
     const v = toViewport(lat, lng, cam, w, h);
     const size = worldSize(cam.zoom);
     const wrappedX = ((v.x % size) + size) % size;
-    node.style.transform = `translate(${wrappedX}px, ${v.y}px) translate(-50%, -100%)`;
+    node.style.transform = anchorTransform(wrappedX, v.y, anchor);
     node.style.display = v.y < -20 || v.y > h + 20 ? 'none' : '';
   };
   const renderPin = () => {
     if (!pin) { pinEl.hidden = true; return; }
     pinEl.hidden = false;
-    place(pinEl, pin.lat, pin.lng, 0);
+    place(pinEl, pin.lat, pin.lng);
   };
   const render = () => { renderTiles(); renderOverlays(); renderPin(); };
 
+  // Taille en px CSS (clientWidth), pas getBoundingClientRect : la scène est mise à l'échelle (transform: scale), et tuiles, pin
+  // et marqueurs sont placés dans le repère non transformé de la carte. Les évènements pointeur convertissent via w / rect.width.
   const measure = () => {
-    const rect = container.getBoundingClientRect();
-    w = Math.max(1, Math.round(rect.width));
-    h = Math.max(1, Math.round(rect.height));
+    w = Math.max(1, container.clientWidth);
+    h = Math.max(1, container.clientHeight);
   };
   const resize = () => { measure(); render(); };
   const observer = typeof doc.defaultView?.ResizeObserver === 'function' ? new doc.defaultView.ResizeObserver(resize) : null;
@@ -132,15 +141,6 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
     pin = latLng ? { lat: clampLat(latLng.lat), lng: latLng.lng } : null;
     renderPin();
     if (latLng) onSelect?.(pin);
-  };
-  const toggleExpand = () => {
-    const on = !container.classList.contains('expanded');
-    container.classList.toggle('expanded', on);
-    expandBtn.textContent = on ? 'Réduire' : 'Agrandir';
-    expandBtn.setAttribute('aria-pressed', String(on));
-    expandBtn.setAttribute('aria-label', on ? 'Réduire la carte' : 'Agrandir la carte');
-    container.closest('[data-geo="map-slot"]')?.classList.toggle('expanded', on);
-    resize();
   };
 
   // Souris et tactile : drag = pan ; relâchement sans déplacement = pin.
@@ -194,12 +194,14 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
     const act = e.target.closest('[data-geo]')?.dataset.geo;
     if (act === 'zoom-in') zoomBy(1);
     else if (act === 'zoom-out') zoomBy(-1);
-    else if (act === 'expand') toggleExpand();
   });
 
   render();
   return {
+    kind: 'osm',
     get pin() { return pin; },
+    /** Couleur du pin (siège au trait). */
+    setPinColor(color) { pinEl.style.setProperty('--seat-color', color); },
     setPin,
     setEditable(value) { editable = value; container.classList.toggle('read-only', !value); },
     setView(next) {
@@ -207,9 +209,19 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
       render();
     },
     /** Résultats : marqueurs (lieu, devinettes) et lignes devinette → lieu, caméra ajustée. */
-    showOverlays({ markers = [], lines = [], fit = true } = {}) {
+    /** `padding` (px de la carte) : zones couvertes par l'interface (cartes, barre), laissées hors de l'ajustement. */
+    showOverlays({ markers = [], lines = [], fit = true, padding = null } = {}) {
       overlays = { markers, lines };
-      if (fit && markers.length) { measure(); cam = fitCamera(markers, w, h); }
+      if (fit && markers.length) {
+        measure();
+        const p = { top: 0, right: 0, bottom: 0, left: 0, ...padding };
+        const iw = Math.max(64, w - p.left - p.right);
+        const ih = Math.max(64, h - p.top - p.bottom);
+        const inner = fitCamera(markers, iw, ih);
+        // Centre de la zone libre décalé de ((left − right) / 2, (top − bottom) / 2) : la caméra recule d'autant.
+        const c = fromViewport(w / 2 - (p.left - p.right) / 2, h / 2 - (p.top - p.bottom) / 2, inner, w, h);
+        cam = { lat: clampLat(c.lat), lng: c.lng, zoom: inner.zoom };
+      }
       render();
     },
     clearOverlays() { overlays = { markers: [], lines: [] }; render(); },
@@ -218,7 +230,7 @@ export function createGuessMap(container, { camera = initialCamera(), onSelect, 
       container.innerHTML = '';
       container.removeAttribute('role');
       container.removeAttribute('aria-label');
-      container.classList.remove('geo-map', 'read-only', 'expanded');
+      container.classList.remove('geo-map', 'read-only');
       tileStates.clear();
     },
   };
