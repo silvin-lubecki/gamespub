@@ -5,6 +5,7 @@ import { bots } from './ai/index.js';
 import { mountGame, renderEnd, rulesHtml, seatColor } from './ui/game-screen.js';
 import { HERO, POOL_ICONS } from './ui/icons.js';
 import { POOLS } from './spots.js';
+import { loadRecent } from './recent.js';
 import { esc } from '../common/ui/svg.js';
 
 const option = (value, label, selected) => `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`;
@@ -19,7 +20,8 @@ export const game = {
   levels: [{ id: 'easy', label: 'Facile' }, { id: 'normal', label: 'Normale' }],
   defaultLevel: 'normal',
   seatInfo: (seat) => ({ color: seatColor(seat), label: `Joueur ${seat + 1}` }), // couleurs du salon = pins de la carte
-  engine,
+  // Tirage (H-GEO-11) : createGame n'est appelé que chez l'hôte (solo, salle, rejouer) ; il lui passe sa mémoire des lieux joués.
+  engine: { ...engine, createGame: (opts) => engine.createGame({ ...opts, recent: loadRecent(normalizeSettings(opts.settings)?.pool) }) },
   parseAction: engine.parseAction,
   bots,
   settings: {

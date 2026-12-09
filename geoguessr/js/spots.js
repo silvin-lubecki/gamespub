@@ -3,7 +3,10 @@
 // dernier rayon est écarté au profit du suivant, action `skip`) et la vue de départ de la mini carte. Listes éditées à la main.
 import { FRANCE } from './pools/france.js';
 import { MONUMENTS } from './pools/monuments.js';
+import { EUROPE } from './pools/europe.js';
+import { MERVEILLES } from './pools/merveilles.js';
 import { PARIS } from './pools/paris.js';
+import { ROUTES } from './pools/routes.js';
 import { PERDUS } from './pools/perdus.js';
 import { VILLES } from './pools/villes.js';
 
@@ -12,14 +15,20 @@ const freeze = (spots) => Object.freeze(spots.map(Object.freeze));
 
 /** { id, label, blurb, scaleKm, bullseyeKm, radii (m), camera, spots: [lat, lng, label, country][] } */
 export const POOLS = Object.freeze([
-  { id: 'paris', label: 'Paris', blurb: 'Monuments de Paris', scaleKm: 3, bullseyeKm: 0.025, radii: [50, 200],
-    camera: { lat: 48.8600, lng: 2.3400, zoom: 12 }, spots: freeze(PARIS) },
+  { id: 'paris', label: 'Paris', blurb: 'Paris et petite couronne', scaleKm: 3, bullseyeKm: 0.025, radii: [50, 200],
+    camera: { lat: 48.8600, lng: 2.3400, zoom: 11 }, spots: freeze(PARIS) },
   { id: 'france', label: 'France', blurb: 'Lieux notables de France', scaleKm: 200, bullseyeKm: 0.1, radii: [50, 200, 1000],
     camera: { lat: 46.6, lng: 2.4, zoom: 5 }, spots: freeze(FRANCE) },
+  { id: 'europe', label: 'Europe', blurb: 'Villes et villages d’Europe', scaleKm: 500, bullseyeKm: 0.1, radii: [200, 1000, 5000],
+    camera: { lat: 51, lng: 14, zoom: 3 }, spots: freeze(EUROPE) },
   { id: 'monuments', label: 'Monuments du monde', blurb: 'Sites célèbres', scaleKm: 2000, bullseyeKm: 0.15, radii: [50, 200, 1000],
     camera: WORLD, spots: freeze(MONUMENTS) },
+  { id: 'merveilles', label: 'Merveilles naturelles', blurb: 'Volcans, canyons, cascades', scaleKm: 2000, bullseyeKm: 0.15, radii: [200, 1000, 5000],
+    camera: WORLD, spots: freeze(MERVEILLES) },
   { id: 'villes', label: 'Villes du monde', blurb: 'Grandes villes', scaleKm: 2000, bullseyeKm: 0.15, radii: [200, 1000, 5000],
     camera: WORLD, spots: freeze(VILLES) },
+  { id: 'routes', label: 'Routes et paysages', blurb: 'Campagnes du monde', scaleKm: 2000, bullseyeKm: 0.15, radii: [1000, 5000, 20000],
+    camera: WORLD, spots: freeze(ROUTES) },
   { id: 'perdus', label: 'Coins perdus', blurb: 'Au bout du monde', scaleKm: 2000, bullseyeKm: 0.15, radii: [1000, 5000, 20000],
     camera: WORLD, spots: freeze(PERDUS) },
 ].map((p) => Object.freeze({ ...p, radii: Object.freeze(p.radii), camera: Object.freeze({ ...p.camera }) })));

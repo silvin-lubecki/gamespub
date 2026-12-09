@@ -79,6 +79,10 @@ export const POOL_ICONS = Object.freeze({
     + '<path fill="#ef4135" d="M15 2.5 19 4l1.5 4L22 11l-2 4 .5 4.5-5.5 2z"/>'),
   monuments: svg('<path fill="currentColor" d="M12 2 2.5 7v1.5h19V7zM4.5 10h2.2v8H4.5zm4.2 0h2.2v8H8.7zm4.4 0h2.2v8h-2.2zm4.2 0h2.2v8h-2.2zM3 19.5h18V22H3z"/>'),
   villes: svg('<path fill="currentColor" d="M3 22V11h4V7h3V3h4v8h3V6h4v16zm3-8v2h2v-2zm0 4v2h2v-2zm6-11v2h2V7zm0 4v2h2v-2zm0 4v2h2v-2zm6-3v2h2v-2zm0 4v2h2v-2z"/>'),
+  europe: svg('<circle cx="12" cy="12" r="10" fill="#1e3a8a"/><g fill="#fecd19">'
+    + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((k) => { const a = (k * Math.PI) / 6; return `<circle cx="${(12 + 6.2 * Math.sin(a)).toFixed(2)}" cy="${(12 - 6.2 * Math.cos(a)).toFixed(2)}" r="1.1"/>`; }).join('') + '</g>'),
+  merveilles: svg('<path fill="currentColor" d="M1.5 21 8 9l3 5 3.5-7L22.5 21z"/><path fill="#74c0fc" d="M13.6 11.2h1.8V21h-1.8z"/><circle cx="18.5" cy="4.5" r="2.2" fill="#fecd19"/>'),
+  routes: svg('<path fill="currentColor" d="M9.5 2h5l5.5 20H4z"/><path fill="#fecd19" d="M11.4 4h1.2l.3 3.5h-1.8zm-.3 5.5h1.8l.4 4.5h-2.6zm-.5 6.5h2.8l.5 5h-3.8z"/>'),
   perdus: svg('<path fill="currentColor" d="M2 20 9 7l4 6.5 2.5-3.5L22 20z"/><path fill="none" stroke="#fecd19" stroke-width="1.6" stroke-dasharray="2 2" stroke-linecap="round" d="M12 22c-1-2 2-3 0-5"/>'),
 });
 
