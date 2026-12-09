@@ -11,7 +11,7 @@ const STYLES = [
   { featureType: 'poi', stylers: [{ visibility: 'off' }] },
   { featureType: 'transit', stylers: [{ visibility: 'off' }] },
 ];
-const ARIA = 'Carte de devinette. Flèches : déplacer la carte. Plus et moins : zoom. Entrée : placer la devinette au centre.';
+const ARIA = 'Carte. Flèches : déplacer la carte. Plus et moins : zoom. Entrée : planter l’épingle au centre.';
 
 /** Vrai si la Maps JavaScript API chargée permet une carte (l'API factice des e2e n'a que le panorama : repli OSM). */
 export const supportsGoogleMap = (maps) => typeof maps?.Map === 'function' && typeof maps?.OverlayView === 'function';

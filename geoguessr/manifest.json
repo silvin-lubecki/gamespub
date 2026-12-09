@@ -1,6 +1,6 @@
 {
-  "name": "GéoGuessr",
-  "short_name": "GéoGuessr",
+  "name": "Où suis-je ?",
+  "short_name": "Où suis-je ?",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
