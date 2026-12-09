@@ -1,7 +1,10 @@
-// Descripteur de jeu (common/README.md) : GéoGuessr solo / hotseat, 1 à 4 joueurs sur le même appareil.
-import { engine, normalizeSettings } from './engine/index.js';
+// Descripteur de jeu (common/README.md) : GéoGuessr en solo (un joueur), ou à plusieurs sur le même appareil (hotseat).
+import { DEFAULT_SETTINGS, engine, normalizeSettings } from './engine/index.js';
 import { bots } from './ai/index.js';
 import { mountGame, renderEnd, rulesHtml } from './ui/game-screen.js';
+import { HERO, POOL_ICONS } from './ui/icons.js';
+import { POOLS } from './spots.js';
+import { esc } from '../common/ui/svg.js';
 
 const option = (value, label, selected) => `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`;
 
@@ -9,14 +12,16 @@ export const game = {
   id: "geoguessr",
   title: "GéoGuessr",
   protocolVersion: 1,
-  seats: { min: 1, max: 4, counts: [1, 2, 3, 4], default: 2 },
+  // Solo : un seul joueur, sans adversaire IA (l'IA ne sert qu'au mode démo `?autoplay` et aux sièges déconnectés) ;
+  // à plusieurs sur un écran (`?dev=hotseat`) : 2 joueurs.
+  seats: { min: 1, max: 4, counts: [1], default: 1, hotseat: 2 },
   levels: [{ id: 'easy', label: 'Facile' }, { id: 'normal', label: 'Normale' }],
   defaultLevel: 'normal',
   engine,
   parseAction: engine.parseAction,
   bots,
   settings: {
-    defaults: { totalRounds: 5, timeout: 120 },
+    defaults: { ...DEFAULT_SETTINGS },
     parse: normalizeSettings,
     html(settings, { editable = true } = {}) {
       const s = normalizeSettings(settings);
@@ -24,9 +29,15 @@ export const game = {
       const rounds = [3, 5, 10].map((n) => option(n, `${n} manches`, s.totalRounds)).join('');
       const timeouts = [[0, 'Sans chrono'], [60, '60 s'], [120, '120 s'], [300, '300 s']]
         .map(([value, label]) => option(value, label, s.timeout)).join('');
-      return `<label>Manches <select name="totalRounds"${disabled}>${rounds}</select></label>` +
-        `<label>Chrono par tour <select name="timeout"${disabled}>${timeouts}</select></label>`;
+      // Listes de lieux en cartes cliquables (boutons radio, lus par la coquille : seul le bouton coché compte).
+      const cards = POOLS.map((p) => `<label class="geo-pool-card${p.id === s.pool ? ' checked' : ''}" data-pool="${p.id}">`
+        + `<input type="radio" name="pool" value="${p.id}"${p.id === s.pool ? ' checked' : ''}${disabled}>`
+        + `<span class="geo-pool-icon" aria-hidden="true">${POOL_ICONS[p.id] ?? ''}</span>`
+        + `<strong>${esc(p.label)}</strong><small>${esc(p.blurb)} · ${p.spots.length} lieux</small></label>`).join('');
+      return `<fieldset class="geo-pools"><legend>Liste de lieux</legend>${cards}</fieldset>`
+        + `<label>Manches <select name="totalRounds"${disabled}>${rounds}</select></label>`
+        + `<label>Chrono par tour <select name="timeout"${disabled}>${timeouts}</select></label>`;
     },
   },
-  ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape' },
+  ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape', soloLabel: 'Jouer', homeHero: () => HERO, tagline: 'Explorez le panorama, devinez où vous êtes.' },
 };

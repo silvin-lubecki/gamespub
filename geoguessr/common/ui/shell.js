@@ -262,7 +262,7 @@ export function startShell(rawGame, opts = {}) {
   }
 
   function startHotseat() {
-    const seatCount = game.seats.default;
+    const seatCount = game.seats.hotseat ?? game.seats.default;
     startSolo({
       names: Array.from({ length: seatCount }, (_, i) => `Joueur ${i + 1}`),
       seatCount, settings: game.settings.parse(game.settings.defaults, seatCount), levels: Array(seatCount).fill(null), hotseat: true,

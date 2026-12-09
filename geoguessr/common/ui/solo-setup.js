@@ -1,5 +1,6 @@
 // COM-02 (DESIGN-plateforme §5.6) : écran Solo (nombre de joueurs, niveau de chaque IA, réglages), en chaîne HTML + lecture du formulaire.
 import { esc } from './svg.js';
+import { soloLabel } from './home.js';
 
 /** Noms des IA, dans l'ordre des sièges 1, 2, … */
 export const BOT_NAMES = ['Bilal', 'Chloé', 'Driss', 'Éva', 'Farid', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Kenza', 'Léo'];
@@ -16,11 +17,13 @@ export function withSeatCount(game, form, seatCount) {
   return { seatCount, levels, settings: game.settings.parse(form.settings, seatCount) ?? game.settings.parse(game.settings.defaults, seatCount) };
 }
 
-/** Lit les champs `[name]` d'un conteneur de réglages : nombre → Number, case à cocher → booléen, sinon chaîne. */
+/** Lit les champs `[name]` d'un conteneur de réglages : nombre → Number, case à cocher → booléen, bouton radio → valeur du bouton
+ * coché (les autres sont ignorés), sinon chaîne. */
 export function readSettingsRaw(container) {
   const raw = {};
   for (const f of container?.querySelectorAll('[name]') ?? []) {
     const type = f.getAttribute('type');
+    if (type === 'radio') { if (f.checked) raw[f.getAttribute('name')] = f.value; continue; }
     raw[f.getAttribute('name')] = type === 'checkbox' ? Boolean(f.checked) : type === 'number' ? Number(f.value) : f.value;
   }
   return raw;
@@ -37,7 +40,7 @@ export function soloHtml({ game, form }) {
   const levelOptions = (current) => game.levels.map((l) => `<option value="${esc(l.id)}"${l.id === current ? ' selected' : ''}>${esc(l.label)}</option>`).join('');
   const bots = form.levels.map((level, i) => `<p><label>${esc(BOT_NAMES[i])} <select data-solo-level="${i}">${levelOptions(level)}</select></label></p>`).join('');
   const settingsHtml = game.settings.html(form.settings, { editable: true, seatCount: form.seatCount });
-  return '<div class="solo-setup"><h2>Jouer contre l’IA</h2>'
+  return `<div class="solo-setup"><h2>${esc(soloLabel(game))}</h2>`
     + `${countField}${bots ? `<p class="hint">Niveau de chaque adversaire :</p>${bots}` : ''}`
     + `${settingsHtml ? `<div data-settings>${settingsHtml}</div>` : ''}`
     + `<button type="button" class="btn" id="btn-solo-start" data-act="solo-start"${error ? ' disabled' : ''}>Lancer la partie</button>`

@@ -45,7 +45,9 @@ export function fromViewport(x, y, camera, w, h) {
   return { lat: unproject(0, lat, camera.zoom).lat, lng: wrapLng(unproject(lng, 0, camera.zoom).lng) };
 }
 
-/** Tuiles couvrant le viewport : `{x, y, key}` (x enroulé modulo 2^zoom ; hors des bords nord/sud, aucune tuile). */
+/** Tuiles couvrant le viewport : `{x, y, key, slot}` (x enroulé modulo 2^zoom ; hors des bords nord/sud, aucune tuile).
+ * `key` identifie l'image (même tuile OSM) ; `slot`, sa place à l'écran : aux petits zooms le monde est plus étroit que la carte et
+ * la même tuile y figure plusieurs fois, d'où une clé de place distincte (x non enroulé). */
 export function tiles(camera, w, h) {
   const n = 2 ** camera.zoom;
   const c = project(camera.lat, camera.lng, camera.zoom);
@@ -59,7 +61,7 @@ export function tiles(camera, w, h) {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const wx = ((x % n) + n) % n;
-      out.push({ x: wx, y, key: `${camera.zoom}/${wx}/${y}`, px: x * TILE - left, py: y * TILE - top });
+      out.push({ x: wx, y, key: `${camera.zoom}/${wx}/${y}`, slot: `${camera.zoom}/${x}/${y}`, px: x * TILE - left, py: y * TILE - top });
     }
   }
   return out;

@@ -1,74 +1,260 @@
 /* GéoGuessr : styles propres au jeu (la base est common/ui/shell.css). */
-:root { --accent: #2c5aa0; }
+:root { --accent: #7950f2; --bg: #1a1046; --fg: #fff; --muted: #b9a8f0; --panel: #2b1a6b; color-scheme: dark; }
+
+/* Écrans hors partie (accueil, solo, règles, fin) : fond violet profond, texte gras italique, boutons en pilule. */
+html { min-height: 100%; background: radial-gradient(120% 80% at 50% 0%, #4b2bb3 0%, #2b1a6b 45%, #1a1046 100%) fixed #1a1046; }
+body { background: transparent; }
+main { max-width: 46rem; }
+.btn { min-height: 2.6rem; padding: 0.55rem 1.4rem; border: 0; border-radius: 1.4rem; color: #fff; font-style: italic; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.02em; background: linear-gradient(180deg, #8fd14f, #6cb928 55%, #4c9a12); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+.btn:hover:not([disabled]) { filter: brightness(1.08); }
+.btn.secondary { color: #fff; background: rgba(121, 80, 242, 0.25); box-shadow: inset 0 0 0 2px #7950f2; text-shadow: none; }
+.btn.secondary:hover:not([disabled]) { background: rgba(121, 80, 242, 0.45); }
+input, select { color: #fff; background: rgba(26, 16, 70, 0.75); border: 2px solid #7950f2; border-radius: 0.8rem; }
+input::placeholder { color: #8f7fd0; }
+a { color: #d0bfff; }
+.notice, .hint { color: var(--muted); }
+.start-error { color: #ffa8a8; }
+
+/* Accueil */
+.home-menu { align-items: center; text-align: center; gap: 0.5rem; padding-top: 0.5rem; }
+.home-hero svg { display: block; width: 9.5rem; height: 9.5rem; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45)); }
+.home-menu .title { margin: 0; font: italic 900 3rem/1 system-ui, sans-serif; letter-spacing: -0.02em; text-shadow: 0 4px 0 #3b2399, 0 8px 18px rgba(0, 0, 0, 0.45); }
+.tagline { margin: 0 0 0.8rem; font: italic 700 1rem/1.3 system-ui, sans-serif; color: #d0bfff; }
+.home-menu .name-field { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font: italic 800 0.75rem/1 system-ui, sans-serif; text-transform: uppercase;
+  letter-spacing: 0.06em; color: #a78bfa; }
+.home-menu .name-field input { width: 16rem; text-align: center; font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.home-menu .btn { width: 21rem; margin: 0.15rem 0; }
+.home-menu #btn-solo, .home-menu #btn-resume { font-size: 1.15rem; min-height: 3.2rem; }
+.home-menu .all-games { margin-top: 0.6rem; font-weight: 700; }
+
+/* Écran « Jouer contre l'IA » : carte violette, réglages en pastilles */
+.solo-setup { gap: 0.4rem; padding: 1.1rem 1.4rem 1.3rem; border-radius: 1.1rem; background: linear-gradient(160deg, rgba(75, 43, 179, 0.9), rgba(26, 16, 70, 0.95));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.solo-setup h2 { margin: 0 0 0.3rem; font: italic 900 1.7rem/1.1 system-ui, sans-serif; }
+.solo-setup p { margin: 0.15rem 0; }
+.solo-setup label { font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
+.solo-setup select { margin-left: 0.4rem; font-style: normal; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.solo-setup [data-settings] { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin: 0.3rem 0 0.6rem; }
+/* Listes de lieux : cartes cliquables (bouton radio masqué mais focalisable ; la carte cochée est mise en avant). */
+.geo-pools { flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; margin: 0 0 0.4rem; padding: 0; border: 0; }
+.geo-pools legend { padding: 0; margin-bottom: 0.45rem; font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
+.solo-setup .geo-pool-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; margin: 0; padding: 0.8rem 0.5rem 0.7rem;
+  border-radius: 0.9rem; cursor: pointer; text-align: center; text-transform: none; letter-spacing: 0; color: #fff;
+  background: rgba(26, 16, 70, 0.7); box-shadow: inset 0 0 0 2px rgba(121, 80, 242, 0.45); transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+.solo-setup .geo-pool-card:hover { transform: translateY(-2px); background: rgba(59, 35, 153, 0.75); }
+.solo-setup .geo-pool-card.checked, .solo-setup .geo-pool-card:has(input:checked) { background: linear-gradient(160deg, #7950f2, #4b2bb3);
+  box-shadow: inset 0 0 0 3px #fecd19, 0 6px 16px rgba(0, 0, 0, 0.4); }
+.geo-pool-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.geo-pool-card:has(input:focus-visible) { outline: 3px solid #fecd19; outline-offset: 2px; }
+.geo-pool-icon { width: 2.6rem; height: 2.6rem; padding: 0.45rem; box-sizing: border-box; border-radius: 50%; color: #fff; background: rgba(255, 255, 255, 0.12); }
+.geo-pool-icon svg { display: block; width: 100%; height: 100%; }
+.geo-pool-card strong { font: italic 900 0.92rem/1.15 system-ui, sans-serif; }
+.geo-pool-card small { font: 600 0.7rem/1.25 system-ui, sans-serif; color: #d0bfff; }
+.solo-setup #btn-solo-start { min-width: 16rem; font-size: 1.1rem; min-height: 3rem; }
+
+/* Règles et fin */
+#screen-rules { padding: 1rem 1.4rem; border-radius: 1.1rem; background: rgba(26, 16, 70, 0.6); }
+#screen-rules h2, #screen-rules h3 { font-style: italic; font-weight: 900; }
+#screen-rules code { color: #fecd19; }
+.end-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.confirm-dialog { color: #fff; background: #2b1a6b; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.toast { background: #2b1a6b; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 .course { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
 .course .total { font-size: 1.25rem; }
 /* GEO-01 : jeu sans salon en ligne ni reprise → boutons réseau masqués. */
 #btn-room, #btn-resume-room { display: none; }
 .geo-notice { font-style: italic; opacity: 0.8; }
 
-/* Écran Partie (scène paysage 960×540, mise à l'échelle par common/ui/stage.js) */
-.geo { position: absolute; inset: 0; overflow: hidden; color: #1f2328; }
+/* Écran Partie (scène paysage 960×540, mise à l'échelle par common/ui/stage.js) : habillage dans l'esprit de GeoGuessr (violet, texte
+   gras italique en capitales, mini carte en bas à droite). Polices système uniquement : rien à télécharger, le jeu reste hors ligne. */
+.geo { --geo-ink: #1a1046; --geo-violet: #7950f2; --geo-violet-deep: #2b1a6b; --geo-green: #6cb928; --geo-gold: #fecd19;
+  position: absolute; inset: 0; overflow: hidden; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.geo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Ordre d'empilement explicite : le widget Google crée dans .geo-pano des enfants à z-index positifs ; .geo-pano doit donc
    être un contexte d'empilement (positionné + z-index: 0) pour qu'ils restent sous l'interface. */
-.geo-pano { position: absolute; inset: 0; z-index: 0; background: #4a5560; }
+/* La scène est agrandie par transform: scale(--scale) (common/ui/stage.js) : sans compensation, Google dessinerait le panorama en
+   960 px puis le navigateur l'étirerait (image floue). Le conteneur fait donc --scale fois la scène et est réduit d'autant : sa taille
+   CSS (celle que mesure Google) est celle de l'écran, et son rendu final reste aligné sur la scène. Même principe pour la carte Google. */
+.geo-pano, .geo-map-layer { position: absolute; left: 0; top: 0; width: calc(100% * var(--scale, 1)); height: calc(100% * var(--scale, 1));
+  transform: scale(calc(1 / var(--scale, 1))); transform-origin: 0 0; }
+.geo-pano { z-index: 0; background: #4a5560; }
 .geo-pano > div { width: 100%; height: 100%; }
-.geo-hud { z-index: 10; position: absolute; left: 0.75rem; top: 0.75rem; max-width: calc(100% - 1.5rem); display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; align-items: center;
-  background: rgba(255, 255, 255, 0.92); border-radius: 0.5rem; padding: 0.3rem 0.75rem; font-size: 1rem; font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
-.geo-hud [data-geo="left"] { color: #c0392b; font-variant-numeric: tabular-nums; }
-.geo-score { color: var(--seat-color); }
+
+/* Logo (coin haut gauche) */
+.geo-logo { z-index: 10; position: absolute; left: 0; top: 0; width: 2.6rem; height: 2.3rem; display: grid; place-items: center;
+  background: linear-gradient(160deg, #3b2399, var(--geo-ink)); border-bottom-right-radius: 1.1rem; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.geo-logo svg { width: 1.4rem; height: 1.4rem; }
+
+/* HUD : chrono au centre, compteur de manches à droite */
+.geo-hud { z-index: 10; position: absolute; left: 0; right: 0; top: 0; height: 0; pointer-events: none; }
+.geo-timer { position: absolute; left: 50%; top: 0.6rem; translate: -50%; min-width: 4.6rem; padding: 0.15rem 0.9rem; border-radius: 1rem; text-align: center;
+  background: rgba(26, 16, 70, 0.88); border: 3px solid var(--geo-violet); font: italic 800 1.05rem/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.geo-timer.low { border-color: #e03131; color: #ffc9c9; }
+.geo-hud-right { position: absolute; right: 0.6rem; top: 0.5rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.geo-rounds { display: flex; align-items: stretch; gap: 0.2rem; padding: 0.25rem; border-radius: 0.55rem; background: rgba(26, 16, 70, 0.9); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.geo-rounds-title { writing-mode: vertical-rl; rotate: 180deg; font: italic 800 0.5rem/1 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #a78bfa; text-align: center; }
+.geo-rounds ol { display: flex; gap: 0.2rem; margin: 0; padding: 0; list-style: none; }
+.geo-round-cell { width: 1.9rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.05rem; padding: 0.15rem 0;
+  border-radius: 0.35rem; background: rgba(255, 255, 255, 0.06); color: #6f5bb5; }
+.geo-round-cell.current { background: rgba(121, 80, 242, 0.35); color: #d0bfff; }
+.geo-round-cell.done { color: var(--geo-violet); }
+.geo-round-pin { position: relative; width: 1.05rem; height: 1.05rem; }
+.geo-round-pin svg { display: block; width: 100%; height: 100%; }
+.geo-round-pin span { position: absolute; left: 0; right: 0; top: 0.2rem; text-align: center; font: 800 0.45rem/1 system-ui, sans-serif; color: #fff; }
+.geo-round-cell:not(.current, .done) .geo-round-pin span { color: #b3a6e0; }
+.geo-round-pts { font: italic 800 0.5rem/1 system-ui, sans-serif; color: var(--geo-gold); }
+.geo-total { min-width: 2.8rem; padding: 0 0.3rem; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font: italic 800 0.5rem/1.2 system-ui, sans-serif; text-transform: uppercase; color: #d0bfff; }
+.geo-total strong { font-size: 0.95rem; color: #fff; }
+.geo-players { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.geo-score { padding: 0.1rem 0.45rem; border-radius: 0.6rem; background: rgba(26, 16, 70, 0.88); border-left: 4px solid var(--seat-color); font: italic 700 0.62rem/1.4 system-ui, sans-serif; }
+.geo-score strong { color: var(--geo-gold); }
+
+/* Panneaux (tour d'un autre joueur, clé manquante, chargement, erreurs) */
 .geo-turn { z-index: 40; position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-.geo-panel { pointer-events: auto; max-width: 36rem; background: rgba(255, 255, 255, 0.96); border-radius: 0.75rem; padding: 1rem 1.25rem; margin: 0 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
-.geo-panel h2 { margin: 0 0 0.5rem; }
-.geo-panel.geo-warn { position: absolute; top: 4rem; left: 50%; translate: -50%; padding: 0.4rem 0.9rem; max-width: 30rem; background: #fff4d6; text-align: center; }
-.geo-panel.geo-warn.geo-error { background: #fde8e8; border-left: 4px solid #c0392b; text-align: left; }
+.geo-panel { pointer-events: auto; max-width: 36rem; color: #fff; background: linear-gradient(160deg, rgba(59, 35, 153, 0.97), rgba(26, 16, 70, 0.97));
+  border-radius: 0.9rem; padding: 1rem 1.25rem; margin: 0 1rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); }
+.geo-panel h2 { margin: 0 0 0.5rem; font-style: italic; font-weight: 800; }
+.geo-panel .hint { color: #d0bfff; }
+.geo-panel.geo-warn { position: absolute; top: 3.2rem; left: 50%; translate: -50%; padding: 0.4rem 0.9rem; max-width: 30rem; text-align: center; }
+.geo-panel.geo-warn.geo-error { border-left: 4px solid #ff6b6b; text-align: left; }
 .geo-panel.geo-warn.geo-error .hint { margin: 0.3rem 0 0; }
-.geo-wait { color: #5b636b; }
+.geo-wait { color: #d0bfff; }
 .geo-key { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
 .geo-key input { flex: 1 1 14rem; min-width: 0; }
-.geo-actions { z-index: 30; position: absolute; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
-/* Carte de devinette : près de la moitié de la scène en usage normal (elle est l'endroit où l'on répond), consigne au-dessus ; « Agrandir » → 62 %. */
-.geo-map-slot { z-index: 20; position: absolute; right: 0.75rem; bottom: 0.75rem; width: 46%; height: 54%; max-height: 24rem; display: flex; flex-direction: column; gap: 0.3rem; transition: width 0.15s, height 0.15s; }
-.geo-map-slot[hidden] { display: none; }
-.geo-map-slot.expanded { width: 62%; height: calc(100% - 1.5rem - 120px); max-height: none; }
-.geo-map-host { flex: 1; min-height: 0; width: 100%; }
-.geo-hint { margin: 0; padding: 0.35rem 0.7rem; border-radius: 0.5rem; background: #f0a500; color: #1f2328; font-size: 0.9rem; font-weight: 700; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); pointer-events: none; }
-.geo-hint[hidden] { display: none; }
-.geo-results { z-index: 50; position: absolute; left: 0.75rem; top: 3.5rem; width: 34%; max-height: calc(100% - 7rem); overflow: auto; background: rgba(255, 255, 255, 0.95); border-radius: 0.75rem; padding: 0.75rem 1rem; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
-.geo-results[hidden] { display: none; }
-.geo-target { margin: 0 0 0.5rem; font-size: 1.1rem; }
-.geo-target small { font-weight: 400; color: #5b636b; }
-.geo-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-.geo-rows li { color: var(--seat-color); }
-.geo-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--seat-color); margin-right: 0.35rem; vertical-align: middle; }
-.geo-results .btn { margin-top: 0.5rem; }
-.geo-results .geo-wait { color: #1f2328; }
 
-/* Carte de devinette (tuiles OSM, pin, marqueurs, lignes) */
-.geo-map { position: relative; width: 100%; height: 100%; overflow: hidden; background: #d6e4f0; border: 2px solid #1f2328; border-radius: 0.5rem; touch-action: none; cursor: crosshair; }
+/* Boutons ronds (je ne sais pas, quitter), en bas à gauche */
+.geo-actions { z-index: 30; position: absolute; left: 0.6rem; bottom: 0.6rem; display: flex; gap: 0.45rem; }
+.geo-round-btn { width: 2.3rem; height: 2.3rem; padding: 0.45rem; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  color: #fff; background: rgba(26, 16, 70, 0.88); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.geo-round-btn:hover { background: var(--geo-violet); }
+.geo-round-btn:focus-visible { outline: 3px solid var(--geo-gold); }
+.geo-round-btn svg { width: 100%; height: 100%; }
+
+/* Mini carte : compacte dans le coin (le panorama reste visible) ; au survol, au focus (clavier, tap) ou épinglée, elle prend la taille
+   choisie (1 à 3, boutons ↖ / ↘). Bouton « Deviner » dessous, boutons de taille au-dessus (visibles quand la carte est ouverte). */
+.geo-map-slot { z-index: 20; position: absolute; right: 0.6rem; bottom: 0.6rem; width: 26%; height: 31%; display: flex; flex-direction: column; gap: 0.3rem;
+  opacity: 0.85; transition: width 0.18s, height 0.18s, opacity 0.18s; }
+.geo-map-slot[hidden] { display: none; }
+.geo-map-slot:is(:hover, :focus-within, .pinned) { opacity: 1; }
+.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="1"] { width: 40%; height: 50%; }
+.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="2"] { width: 56%; height: 68%; }
+.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="3"] { width: 74%; height: 82%; }
+/* Résultats : carte plein écran sous le HUD et les cartes (comme GeoGuessr), sans transition : la vue s'ajuste à la taille finale. */
+/* :is(*, .pinned) et [data-size] : plus spécifique que les tailles au survol, qui sinon garderaient la carte petite sous le curseur. */
+.geo-map-slot.results[data-size]:is(*, .pinned) { right: 0; bottom: 0; width: 100%; height: 100%; gap: 0; opacity: 1; transition: none; }
+.geo-map-slot.results .geo-map { border-radius: 0; box-shadow: none; }
+.geo-map-slot.results .geo-map-ctl { left: auto; right: 0.6rem; top: 5.2rem; }
+.geo-map-tools { position: absolute; left: 0; bottom: calc(100% + 0.3rem); display: none; gap: 0.2rem; padding: 0.2rem; border-radius: 1rem; background: rgba(26, 16, 70, 0.85); }
+.geo-map-slot:is(:hover, :focus-within, .pinned):not(.results) .geo-map-tools { display: flex; }
+.geo-map-tools button { width: 1.45rem; height: 1.45rem; padding: 0.22rem; border: 0; border-radius: 50%; cursor: pointer; color: var(--geo-ink); background: #fff; display: grid; place-items: center; }
+.geo-map-tools button:hover { background: #e5dbff; }
+.geo-map-tools button[aria-pressed="true"] { color: #fff; background: var(--geo-violet); }
+.geo-map-tools svg { width: 100%; height: 100%; }
+.geo-map-host { flex: 1; min-height: 0; width: 100%; }
+.geo-guess-bar:empty { display: none; }
+.geo-guess { width: 100%; height: 1.9rem; border: 0; border-radius: 1rem; cursor: pointer; color: #fff; text-transform: uppercase;
+  font: italic 800 0.78rem/1 system-ui, sans-serif; letter-spacing: 0.03em; background: linear-gradient(180deg, #8fd14f, var(--geo-green) 55%, #4c9a12);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.15); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+.geo-guess:disabled { cursor: default; color: rgba(255, 255, 255, 0.75); background: rgba(70, 64, 92, 0.75); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.geo-guess:not(:disabled):hover { filter: brightness(1.08); }
+.geo-guess:focus-visible { outline: 3px solid var(--geo-gold); }
+
+/* Résultats de manche : calque transparent au-dessus de la carte plein écran ; cartes violettes et barre du bas cliquables. */
+.geo-results { z-index: 50; position: absolute; inset: 0; pointer-events: none; }
+.geo-results[hidden] { display: none; }
+.geo-results > * { pointer-events: auto; }
+.geo-card { position: absolute; left: 0.6rem; width: 14.5rem; box-sizing: border-box; padding: 0.55rem 0.8rem 0.65rem 1.6rem; border-radius: 0.8rem;
+  background: linear-gradient(160deg, rgba(59, 35, 153, 0.97), rgba(26, 16, 70, 0.97)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+.geo-card h2 { margin: 0; font: italic 800 0.95rem/1.25 system-ui, sans-serif; }
+.geo-card-icon { position: absolute; left: -0.45rem; top: -0.45rem; width: 1.7rem; height: 1.7rem; padding: 0.3rem; box-sizing: border-box; border-radius: 50%;
+  color: var(--geo-gold); background: var(--geo-ink); border: 2px solid var(--geo-violet); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); }
+.geo-card-icon svg { display: block; width: 100%; height: 100%; }
+.geo-card-sub { margin: 0.1rem 0 0.4rem; font: italic 800 0.55rem/1 system-ui, sans-serif; text-transform: uppercase; color: #a78bfa; letter-spacing: 0.05em; }
+.geo-board { top: 3rem; }
+.geo-place { bottom: 0.6rem; }
+.geo-place .geo-card-icon { color: #fff; }
+.geo-target { font-size: 0.85rem; }
+.geo-target strong { display: block; color: #fff; }
+.geo-target small { font-weight: 600; color: #d0bfff; }
+.geo-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.geo-rows li { display: grid; grid-template-columns: 0.9rem 1.5rem 1fr auto; align-items: center; gap: 0.35rem; padding: 0.2rem 0.4rem; border-radius: 0.45rem;
+  background: rgba(255, 255, 255, 0.07); border-left: 3px solid var(--seat-color); font: italic 700 0.72rem/1.15 system-ui, sans-serif; }
+.geo-rows li:first-child { background: rgba(121, 80, 242, 0.35); }
+.geo-rank { color: #a78bfa; font-weight: 800; text-align: center; }
+.geo-avatar { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; overflow: hidden; background: var(--seat-color); }
+.geo-avatar svg { display: block; width: 100%; height: 100%; }
+.geo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.geo-name small { display: block; font-weight: 600; font-size: 0.6rem; color: #d0bfff; }
+.geo-rows strong { color: var(--geo-gold); font-weight: 800; }
+/* Barre du bas : quitter, drapeau du pays, temps, distance, points, Suivant. */
+.geo-bar { position: absolute; left: 50%; bottom: 0.6rem; translate: -50%; display: flex; align-items: center; gap: 0.85rem; padding: 0.35rem 0.4rem;
+  border-radius: 1.6rem; white-space: nowrap; background: linear-gradient(180deg, #4b2bb3, var(--geo-ink)); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+.geo-bar .geo-round-btn { width: 2rem; height: 2rem; padding: 0.4rem; background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+.geo-bar-flag { display: block; width: 2.2rem; height: 1.47rem; }
+.geo-bar-flag svg { display: block; width: 100%; height: 100%; }
+.geo-stat { display: flex; flex-direction: column; align-items: center; }
+.geo-stat span { font: italic 800 0.5rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: #a78bfa; }
+.geo-stat strong { font: italic 800 1.05rem/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.geo-stat.gold strong { font-size: 1.25rem; color: var(--geo-gold); }
+.geo-next { display: flex; align-items: center; gap: 0.35rem; height: 2.1rem; padding: 0 1rem 0 0.75rem; border: 0; border-radius: 1.1rem; cursor: pointer; color: #fff;
+  font: italic 800 0.85rem/1 system-ui, sans-serif; text-transform: uppercase; background: linear-gradient(180deg, #8fd14f, var(--geo-green) 55%, #4c9a12);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+.geo-next svg { width: 1rem; height: 1rem; }
+.geo-next:hover { filter: brightness(1.08); }
+.geo-next:focus-visible { outline: 3px solid var(--geo-gold); }
+.geo-bar .geo-wait { margin: 0 0.6rem 0 0; font: italic 700 0.7rem/1.2 system-ui, sans-serif; color: #d0bfff; white-space: normal; max-width: 9rem; }
+
+/* Carte de devinette (fond Google ou tuiles OSM ; pin, marqueurs, lignes) */
+.geo-map { position: relative; width: 100%; height: 100%; overflow: hidden; background: #aadaff; border-radius: 0.6rem; touch-action: none; cursor: crosshair;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45); color: #1f2328; }
 .geo-map.read-only { cursor: grab; }
-.geo-map:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+.geo-map:focus-visible { outline: 3px solid var(--geo-gold); outline-offset: 2px; }
 .geo-map-tiles, .geo-map-tiles img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; }
 .geo-map-tiles img { user-select: none; -webkit-user-drag: none; }
 .geo-map-lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
-.geo-map-markers, .geo-map-pin { position: absolute; left: 0; top: 0; pointer-events: none; }
-.geo-map-pin { width: 28px; height: 28px; margin-left: 2px; }
-.geo-map-pin svg { width: 28px; height: 28px; fill: #c0392b; stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+.geo-map-markers, .geo-map-pin, .geo-gmap-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
 .geo-map-pin[hidden] { display: none; }
-.geo-map-marker { position: absolute; left: 0; top: 0; min-width: 1.4rem; height: 1.4rem; padding: 0 0.3rem; border-radius: 0.7rem; background: var(--seat-color, #1f2328); color: #fff; font: 700 0.8rem/1.4rem system-ui, sans-serif; text-align: center; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
-.geo-map-marker.target { background: #f0a500; color: #1f2328; font-size: 1rem; }
-.geo-map-ctl { position: absolute; right: 0.35rem; top: 0.35rem; display: flex; gap: 0.25rem; }
-.geo-map-ctl button { width: 2rem; height: 2rem; padding: 0; font: 700 1.1rem/1 system-ui, sans-serif; border: 1px solid #1f2328; border-radius: 0.35rem; background: #fff; color: #1f2328; cursor: pointer; }
-.geo-map-ctl .geo-map-expand { width: auto; padding: 0 0.5rem; font: 600 0.75rem/1 system-ui, sans-serif; }
-.geo-map-ctl button:focus-visible { outline: 3px solid #f0a500; }
+/* Pin « avatar » : rond cerclé de blanc avec une pointe ; l'élément englobe la pointe (ancre = bas, centre). */
+.geo-map-pin, .geo-map-marker.guess { width: 30px; height: 38px; }
+.geo-avatar-pin { position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #fff; box-sizing: border-box;
+  background: var(--seat-color, #7950f2); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45); }
+.geo-avatar-pin::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% -1px; border: 6px solid transparent; border-top: 9px solid #fff; border-bottom: 0; }
+.geo-avatar-pin svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.geo-map-marker { position: absolute; left: 0; top: 0; }
+.geo-map-marker.target { width: 30px; height: 30px; padding: 5px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--geo-violet-deep, #2b1a6b);
+  border: 2.5px solid #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); }
+.geo-map-marker.target svg { display: block; width: 100%; height: 100%; }
+.geo-marker-label { position: absolute; right: -7px; top: -7px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px;
+  background: var(--geo-gold, #fecd19); color: #1a1046; font: 800 10px/15px system-ui, sans-serif; text-align: center; }
+.geo-map-ctl { z-index: 2; position: absolute; left: 0.35rem; top: 0.35rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.geo-map-ctl button { width: 1.3rem; height: 1.3rem; padding: 0; font: 700 0.95rem/1 system-ui, sans-serif; border: 0; border-radius: 0.3rem; background: #fff; color: #3c3c3c;
+  cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.geo-map-ctl button:hover { background: #f1f3f5; }
+.geo-map-ctl button:focus-visible { outline: 3px solid #fecd19; }
 .geo-map-error { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 1.3rem; padding: 0.4rem 0.6rem; border-radius: 0.4rem; background: #fff4d6; color: #1f2328; font-size: 0.8rem; font-weight: 600; text-align: center; pointer-events: none; }
 .geo-map-error[hidden] { display: none; }
-.geo-map-attrib { position: absolute; right: 0; bottom: 0; padding: 0 0.3rem; background: rgba(255, 255, 255, 0.8); color: #1f2328; font-size: 0.7rem; }
+.geo-map-attrib { position: absolute; right: 0; bottom: 0; padding: 0 0.3rem; background: rgba(255, 255, 255, 0.8); color: #1f2328; font-size: 0.6rem; }
 
-/* Écran Fin : carte récapitulative et tableau des manches */
-.geo-recap { display: grid; gap: 1rem; }
+/* Écran Fin (hors scène) : carte violette, classement avec avatars, carte récapitulative et tableau des manches */
+.geo-end { --geo-ink: #1a1046; --geo-violet: #7950f2; --geo-gold: #fecd19; position: relative; display: grid; gap: 0.8rem; padding: 1rem 1.2rem 1.2rem 1.6rem;
+  border-radius: 1rem; color: #fff; text-align: left; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: linear-gradient(160deg, #3b2399, var(--geo-ink)); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.geo-end-head h2 { margin: 0; font: italic 800 1.4rem/1.2 system-ui, sans-serif; }
+.geo-end .geo-card-icon { left: -0.6rem; top: -0.6rem; width: 2.2rem; height: 2.2rem; padding: 0.4rem; }
+.geo-end .geo-rows li { font-size: 0.95rem; grid-template-columns: 1.2rem 2rem 1fr auto; }
+.geo-end .geo-avatar { width: 2rem; height: 2rem; }
+.geo-recap { display: grid; gap: 0.8rem; }
 .geo-recap-map { height: 18rem; }
-.geo-table { border-collapse: collapse; font-size: 0.9rem; }
-.geo-table th, .geo-table td { border: 1px solid #d0d7de; padding: 0.3rem 0.5rem; text-align: left; }
-.geo-table th { color: var(--seat-color, inherit); }
-.geo-table td { color: var(--seat-color, inherit); }
-.geo-table thead th { color: inherit; }
+.geo-recap-map .geo-map { border-radius: 0.7rem; }
+.geo-table { border-collapse: separate; border-spacing: 0; font-size: 0.85rem; width: 100%; }
+.geo-table th, .geo-table td { padding: 0.35rem 0.5rem; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.geo-table thead th { font: italic 800 0.7rem/1 system-ui, sans-serif; text-transform: uppercase; color: #a78bfa; border-bottom: 2px solid var(--seat-color, rgba(255, 255, 255, 0.25)); }
+.geo-table tbody th { font-weight: 700; }
+.geo-table tbody th small { font-weight: 400; color: #d0bfff; }
+.geo-table td { color: var(--geo-gold); font-weight: 800; font-style: italic; }
+.geo-end-flag { display: inline-block; width: 1.2rem; height: 0.8rem; margin-right: 0.35rem; vertical-align: -0.05rem; }
+.geo-end-flag svg { display: block; width: 100%; height: 100%; }

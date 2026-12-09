@@ -2,15 +2,23 @@
 import { NAME_MAX } from './player-name.js';
 import { esc } from './svg.js';
 
+/** Libellé du mode solo (bouton de l'accueil, titre de l'écran Solo) : `game.ui.soloLabel`, sinon « Jouer contre l’IA ». */
+export const soloLabel = (game) => game.ui?.soloLabel ?? 'Jouer contre l’IA';
+
 export const NOTICE = 'Adaptation non officielle, ni affiliée ni approuvée par les éditeurs ou ayants droit des jeux et marques cités.';
 
-/** `hasSolo` / `hasRoom` : une sauvegarde existe ; `dev` : `?dev=hotseat` (partie à plusieurs sur un écran). */
+/** `hasSolo` / `hasRoom` : une sauvegarde existe ; `dev` : `?dev=hotseat` (partie à plusieurs sur un écran).
+ * Facultatif, côté jeu : `game.ui.homeHero()` (HTML décoratif au-dessus du titre, de confiance : écrit par le jeu) et
+ * `game.ui.tagline` (sous-titre, texte échappé) ; `game.ui.soloLabel` (libellé du mode solo). */
 export function homeHtml({ game, name = '', hasSolo = false, hasRoom = false, dev = false }) {
+  const hero = game.ui?.homeHero?.() ?? '';
+  const tagline = game.ui?.tagline ? `<p class="tagline">${esc(game.ui.tagline)}</p>` : '';
   return '<div class="home-menu">'
-    + `<h1 class="title">${esc(game.title)}</h1>`
+    + (hero ? `<div class="home-hero" aria-hidden="true">${hero}</div>` : '')
+    + `<h1 class="title">${esc(game.title)}</h1>${tagline}`
     + `<label class="name-field">Votre nom <input id="player-name" type="text" maxlength="${NAME_MAX}" placeholder="Joueur" value="${esc(name)}" autocomplete="nickname"></label>`
     + (hasSolo ? '<button type="button" class="btn" id="btn-resume" data-act="resume">Reprendre la partie solo</button>' : '')
-    + '<button type="button" class="btn" id="btn-solo" data-act="solo">Jouer contre l’IA</button>'
+    + `<button type="button" class="btn" id="btn-solo" data-act="solo">${esc(soloLabel(game))}</button>`
     + '<button type="button" class="btn" id="btn-room" data-act="room">Créer une salle</button>'
     + (hasRoom ? '<button type="button" class="btn" id="btn-resume-room" data-act="resume-room">Reprendre la salle</button>' : '')
     + (dev ? '<button type="button" class="btn" id="btn-hotseat" data-act="hotseat">Partie à plusieurs sur cet écran (dev)</button>' : '')
