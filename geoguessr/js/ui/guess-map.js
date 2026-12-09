@@ -26,7 +26,7 @@ export function createOsmMap(container, { camera = initialCamera(), onSelect, ti
   container.classList.add('geo-map');
   container.tabIndex = 0;
   container.setAttribute('role', 'application');
-  container.setAttribute('aria-label', 'Carte de devinette. Flèches : déplacer la carte. Plus et moins : zoom. Entrée : placer la devinette au centre.');
+  container.setAttribute('aria-label', 'Carte. Flèches : déplacer la carte. Plus et moins : zoom. Entrée : planter l’épingle au centre.');
   container.innerHTML = '<div class="geo-map-tiles" aria-hidden="true"></div><canvas class="geo-map-lines" aria-hidden="true"></canvas>'
     + '<div class="geo-map-markers"></div>'
     + `<div class="geo-map-pin" data-geo="pin" hidden>${pinHtml()}</div>`
@@ -44,7 +44,7 @@ export function createOsmMap(container, { camera = initialCamera(), onSelect, ti
   // si aucune tuile en vue n'a chargé, un message explicite remplace le fond muet (la carte reste utilisable).
   const tileStates = new Map();
   const TILE_ERROR = 'Fond de carte indisponible : aucune tuile n’a pu être chargée (hors ligne ou réseau bloqué). '
-    + 'Vous pouvez quand même placer votre devinette sur le fond uni.';
+    + 'Vous pouvez quand même planter votre épingle sur le fond uni.';
   const refreshTileError = () => {
     const states = [...tileStates.values()];
     errorEl.textContent = TILE_ERROR;

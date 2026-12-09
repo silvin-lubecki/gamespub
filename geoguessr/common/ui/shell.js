@@ -11,7 +11,8 @@ import { randomSeed } from '../engine/rng.js';
 import { createGuestSession, createHostSession } from '../net/session.js';
 import { connectLocalGuest, createLocalHost } from '../net/transport-local.js';
 import { connectPeerGuest, openPeerHost } from '../net/transport-peer.js';
-import { confirmDialog } from './dialogs.js';
+import { confirmDialog, messageDialog } from './dialogs.js';
+import { createInstaller } from './install.js';
 import { homeHtml, NOTICE } from './home.js';
 import {
   COPY_OK, REFUSED_MESSAGES, bindLobby, copyText, inviteLink, joinFormHtml, lobbyHtml, messageHtml, seatInfoOf,
@@ -106,6 +107,8 @@ export function startShell(rawGame, opts = {}) {
   let lastSolo = null;
   let usedSeed = false;
 
+  // Bouton « Installer l’application » (jeux qui l'activent) : réaffiché quand l'installation devient possible ou est faite.
+  const installer = ui.install && win ? createInstaller(win, () => { if (current === 'home') renderHome(); }) : null;
   const playerName = () => cleanName(store.name.load());
   const goHome = () => loc.assign(loc.pathname + (local ? '?transport=local' : ''));
   const fullscreenIfTouch = () => {
@@ -123,11 +126,12 @@ export function startShell(rawGame, opts = {}) {
   function renderHome() {
     el('home').innerHTML = homeHtml({
       game, name: store.name.load(), hasSolo: store.solo.load() !== null, hasRoom: savedRoom() !== null, dev: params.hotseat,
+      install: Boolean(installer?.state),
     });
   }
 
   function openRules() {
-    el('rules').innerHTML = `<p><button type="button" class="btn" data-act="back">← Retour</button></p>${ui.rulesHtml()}<p class="notice">${esc(NOTICE)}</p>`;
+    el('rules').innerHTML = `<p><button type="button" class="btn" data-act="back">← Retour</button></p>${ui.rulesHtml()}${ui.notice === false ? '' : `<p class="notice">${esc(NOTICE)}</p>`}`;
     show('rules');
   }
 
@@ -400,6 +404,9 @@ export function startShell(rawGame, opts = {}) {
       case 'hotseat': startHotseat(); break;
       case 'room': startHost(); break;
       case 'resume-room': { const saved = savedRoom(); if (saved) startHost(saved); break; }
+      case 'install':
+        installer?.install().then((r) => { if (r === 'help') messageDialog({ message: installer.help, label: 'Compris', doc }); });
+        break;
       case 'rules': openRules(); break;
       case 'back': show(previous === 'rules' ? 'home' : previous); break;
       case 'replay':
@@ -429,5 +436,5 @@ export function startShell(rawGame, opts = {}) {
   if (params.join) join(params.join);
   else show('home');
 
-  return { show, close: () => { shutdown(); mode = null; } };
+  return { show, close: () => { shutdown(); installer?.dispose(); mode = null; } };
 }

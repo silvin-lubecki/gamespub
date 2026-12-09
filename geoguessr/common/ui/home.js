@@ -9,8 +9,9 @@ export const NOTICE = 'Adaptation non officielle, ni affiliée ni approuvée par
 
 /** `hasSolo` / `hasRoom` : une sauvegarde existe ; `dev` : `?dev=hotseat` (partie à plusieurs sur un écran).
  * Facultatif, côté jeu : `game.ui.homeHero()` (HTML décoratif au-dessus du titre, de confiance : écrit par le jeu) et
- * `game.ui.tagline` (sous-titre, texte échappé) ; `game.ui.soloLabel` (libellé du mode solo). */
-export function homeHtml({ game, name = '', hasSolo = false, hasRoom = false, dev = false }) {
+ * `game.ui.tagline` (sous-titre, texte échappé) ; `game.ui.soloLabel` (libellé du mode solo) ; `game.ui.notice === false` : pas de
+ * mention « Adaptation non officielle » (jeu sans nom ni visuel de marque). `install` : bouton « Installer l’application ». */
+export function homeHtml({ game, name = '', hasSolo = false, hasRoom = false, dev = false, install = false }) {
   const hero = game.ui?.homeHero?.() ?? '';
   const tagline = game.ui?.tagline ? `<p class="tagline">${esc(game.ui.tagline)}</p>` : '';
   return '<div class="home-menu">'
@@ -22,7 +23,8 @@ export function homeHtml({ game, name = '', hasSolo = false, hasRoom = false, de
     + '<button type="button" class="btn" id="btn-room" data-act="room">Créer une salle</button>'
     + (hasRoom ? '<button type="button" class="btn" id="btn-resume-room" data-act="resume-room">Reprendre la salle</button>' : '')
     + (dev ? '<button type="button" class="btn" id="btn-hotseat" data-act="hotseat">Partie à plusieurs sur cet écran (dev)</button>' : '')
+    + (install ? '<button type="button" class="btn secondary" id="btn-install" data-act="install">Installer l’application</button>' : '')
     + '<button type="button" class="btn secondary" data-act="rules">Règles</button>'
     + '<a class="all-games" href="../">← Tous les jeux</a>'
-    + `<p class="notice">${esc(NOTICE)}</p></div>`;
+    + (game.ui?.notice === false ? '' : `<p class="notice">${esc(NOTICE)}</p>`) + '</div>';
 }

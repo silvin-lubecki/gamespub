@@ -1,4 +1,4 @@
-// Descripteur de jeu (common/README.md) : GéoGuessr en solo (un joueur), en salle (2 à 8 joueurs, places libres : chacun rejoint par
+// Descripteur de jeu (common/README.md) : « Où suis-je ? » (dossier et identifiant historiques : geoguessr) en solo (un joueur), en salle (2 à 8 joueurs, places libres : chacun rejoint par
 // le lien, l'hôte lance avec les présents), ou à plusieurs sur le même appareil (hotseat).
 import { DEFAULT_SETTINGS, engine, normalizeSettings } from './engine/index.js';
 import { bots } from './ai/index.js';
@@ -12,7 +12,7 @@ const option = (value, label, selected) => `<option value="${value}"${value === 
 
 export const game = {
   id: "geoguessr",
-  title: "GéoGuessr",
+  title: 'Où suis-je ?',
   protocolVersion: 1,
   // Solo : un seul joueur, sans adversaire IA (l'IA ne sert qu'au mode démo `?autoplay`) ; salle à places libres (8 au plus,
   // sans IA) ; à plusieurs sur un écran (`?dev=hotseat`) : 2 joueurs.
@@ -42,8 +42,11 @@ export const game = {
         + `<label>Manches <select name="totalRounds"${disabled}>${rounds}</select></label>`
         + `<label>Chrono par tour <select name="timeout"${disabled}>${timeouts}</select></label>`
         + `<label class="geo-check"><input type="checkbox" name="noMove"${s.noMove ? ' checked' : ''}${disabled}> Sans déplacement</label>`
-        + `<label class="geo-check" title="Dès qu’un joueur a deviné, les autres n’ont plus que 15 s"><input type="checkbox" name="shrink"${s.shrink ? ' checked' : ''}${disabled}> Chrono réduit après la 1ʳᵉ devinette</label>`;
+        + `<label class="geo-check" title="Dès qu’un joueur a planté son épingle, les autres n’ont plus que 15 s"><input type="checkbox" name="shrink"${s.shrink ? ' checked' : ''}${disabled}> Chrono réduit après la 1ʳᵉ épingle</label>`;
     },
   },
-  ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape', soloLabel: 'Jouer', homeHero: () => HERO, tagline: 'Explorez le panorama, devinez où vous êtes.' },
+  ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape', soloLabel: 'Jouer', homeHero: () => HERO, tagline: 'Explorez le panorama, plantez votre épingle.',
+    install: true, // bouton « Installer l’application » sur l'accueil
+    notice: false, // nom et visuels propres : pas de mention « Adaptation non officielle »
+  },
 };
