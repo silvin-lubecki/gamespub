@@ -5,7 +5,7 @@
 html { min-height: 100%; background: radial-gradient(120% 80% at 50% 0%, #4b2bb3 0%, #2b1a6b 45%, #1a1046 100%) fixed #1a1046; }
 body { background: transparent; }
 main { max-width: 46rem; }
-.btn { min-height: 2.6rem; padding: 0.55rem 1.4rem; border: 0; border-radius: 1.4rem; color: #fff; font-style: italic; font-weight: 800; text-transform: uppercase;
+.btn { min-height: 2.8rem; padding: 0.55rem 1.4rem; border: 0; border-radius: 1.4rem; color: #fff; font-style: italic; font-weight: 800; text-transform: uppercase;
   letter-spacing: 0.02em; background: linear-gradient(180deg, #8fd14f, #6cb928 55%, #4c9a12); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.15);
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
 .btn:hover:not([disabled]) { filter: brightness(1.08); }
@@ -57,7 +57,7 @@ a { color: #d0bfff; }
 /* Salon (salle) : même carte que l'écran Jouer ; lien d'invitation, joueurs présents en pastilles. */
 .lobby h2 { margin: 0 0 0.3rem; font: italic 900 1.7rem/1.1 system-ui, sans-serif; }
 .lobby-invite { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
-.lobby .lobby-link { flex: 1 1 18rem; min-height: 2.4rem; padding: 0 0.8rem; font: 600 0.85rem/1 ui-monospace, monospace; }
+.lobby .lobby-link { flex: 1 1 18rem; min-height: 2.8rem; padding: 0 0.8rem; font: 600 0.85rem/1 ui-monospace, monospace; }
 .lobby .seat-count { font: italic 800 0.75rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; color: #a78bfa; }
 .lobby .seat-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.2rem 0 0.6rem; }
 .lobby .seat-row { gap: 0.45rem; padding: 0.3rem 0.4rem 0.3rem 0.3rem; border: 0; border-radius: 1.4rem; background: rgba(26, 16, 70, 0.7); box-shadow: inset 0 0 0 2px rgba(121, 80, 242, 0.45); }
@@ -66,7 +66,7 @@ a { color: #d0bfff; }
 .lobby .seat-label { display: none; }
 .lobby .seat-kind, .lobby .seat-state { font: 600 0.7rem/1.2 system-ui, sans-serif; color: #d0bfff; }
 .lobby .seat-state.is-off { color: #ffa8a8; }
-.lobby .seat-row .btn { min-height: 1.8rem; padding: 0.2rem 0.8rem; font-size: 0.7rem; }
+.lobby .seat-row .btn { min-height: 2.8rem; padding: 0.2rem 0.9rem; font-size: 0.78rem; }
 .lobby [data-lobby="start"] { min-width: 16rem; font-size: 1.1rem; min-height: 3rem; }
 .lobby-waiting { font: italic 700 1rem/1.3 system-ui, sans-serif; color: #d0bfff; }
 .lobby .geo-pool-card:has(input:disabled) { cursor: default; }
@@ -146,39 +146,52 @@ a { color: #d0bfff; }
 .geo-key { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
 .geo-key input { flex: 1 1 14rem; min-width: 0; }
 
-/* Boutons ronds (je ne sais pas, quitter), en bas à gauche */
+/* Carte agrandie : le panneau central (clé, chargement, erreur) se range dans la colonne de gauche, il ne recouvre plus la carte. */
+#screen-game:has(.geo-map-slot.expanded) .geo-turn > .geo-panel:not(.geo-waiting):not(.geo-warn) { position: absolute; top: 3.2rem; left: 0.6rem; max-width: calc(26% - 1.2rem); padding: 0.5rem 0.7rem; font-size: 0.85rem; }
+#screen-game:has(.geo-map-slot.expanded) .geo-turn > .geo-panel h2 { font-size: 1rem; }
+/* Boutons ronds « Je ne sais pas » et « Quitter » : coin bas gauche, hors de la carte agrandie. Toute commande tactile fait
+   au moins 44 × 44 px (2.8rem ; #106), espacée d'au moins 0.5rem de ses voisines. */
 .geo-actions { z-index: 30; position: absolute; left: 0.6rem; bottom: 0.6rem; display: flex; gap: 0.45rem; }
-.geo-round-btn { width: 2.3rem; height: 2.3rem; padding: 0.45rem; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-  color: #fff; background: rgba(26, 16, 70, 0.88); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.geo-round-btn { min-width: 2.8rem; min-height: 2.8rem; width: auto; height: auto; padding: 0.55rem; border: 0; border-radius: 50%; display: grid; place-items: center;
+  cursor: pointer; color: #fff; background: rgba(26, 16, 70, 0.88); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
 .geo-round-btn:hover { background: var(--geo-violet); }
 .geo-round-btn:focus-visible { outline: 3px solid var(--geo-gold); }
-.geo-round-btn svg { width: 100%; height: 100%; }
+.geo-round-btn svg { width: 1.65rem; height: 1.65rem; }
 
-/* Mini carte : compacte dans le coin (le panorama reste visible) ; au survol, au focus (clavier, tap) ou épinglée, elle prend la taille
-   choisie (1 à 3, boutons ↖ / ↘). Bouton « Deviner » dessous, boutons de taille au-dessus (visibles quand la carte est ouverte). */
+/* Carte de devinette (#103) : deux états. Réduite (26 % × 31 %) dans le coin : le bouton « Agrandir la carte » couvre tout le fond, un clic
+   ou un tap l'agrandit ; le bouton « Valider » compact reste dessous (44 px de haut). Agrandie (74 % × 82 %) : bouton « Réduire » en haut à
+   droite, grande barre « Valider » (48 px) en bas ; un clic hors de la carte ou Échap la ramène (js/ui/map-toggle.js). */
 .geo-map-slot { z-index: 20; position: absolute; right: 0.6rem; bottom: 0.6rem; width: 26%; height: 31%; display: flex; flex-direction: column; gap: 0.3rem;
-  opacity: 0.85; transition: width 0.18s, height 0.18s, opacity 0.18s; }
+  transition: width 0.18s, height 0.18s; }
 .geo-map-slot[hidden] { display: none; }
-.geo-map-slot:is(:hover, :focus-within, .pinned) { opacity: 1; }
-.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="1"] { width: 40%; height: 50%; }
-.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="2"] { width: 56%; height: 68%; }
-.geo-map-slot:is(:hover, :focus-within, .pinned)[data-size="3"] { width: 74%; height: 82%; }
+.geo-map-slot.expanded { width: 74%; height: 82%; }
+.geo-map-frame { position: relative; flex: 1; min-height: 0; }
+.geo-map-frame .geo-map-host { height: 100%; }
+.geo-map-toggle { z-index: 3; position: absolute; right: 0.45rem; top: 0.45rem; width: 2.8rem; height: 2.8rem; padding: 0.55rem; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; color: #fff; background: rgba(26, 16, 70, 0.78); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.geo-map-toggle:hover { background: var(--geo-violet); }
+.geo-map-toggle:focus-visible { outline: 3px solid var(--geo-gold); }
+.geo-map-toggle svg { width: 100%; height: 100%; }
+/* Réduite : le bouton couvre toute la carte (pastille ↖ en haut à gauche) et la carte n'est pas interactive. */
+.geo-map-slot:not(.expanded) .geo-map-toggle { inset: 0; width: auto; height: auto; padding: 0.45rem; border-radius: 0.6rem; background: transparent; display: flex;
+  align-items: flex-start; justify-content: flex-start; box-shadow: none; }
+.geo-map-slot:not(.expanded) .geo-map-toggle svg { width: 1.65rem; height: 1.65rem; padding: 0.55rem; box-sizing: content-box; border-radius: 50%;
+  background: rgba(26, 16, 70, 0.78); }
+.geo-map-slot:not(.expanded) .geo-map-toggle:hover { background: rgba(255, 254, 197, 0.18); }
+.geo-map-slot:not(.expanded) .geo-map-ctl { display: none; }
+.geo-map-slot:not(.expanded) .geo-map-attrib { background: transparent; text-shadow: 0 0 2px #fff, 0 0 4px #fff; }
 /* Résultats : carte plein écran sous le HUD et les cartes (comme GeoGuessr), sans transition : la vue s'ajuste à la taille finale. */
-/* :is(*, .pinned) et [data-size] : plus spécifique que les tailles au survol, qui sinon garderaient la carte petite sous le curseur. */
-.geo-map-slot.results[data-size]:is(*, .pinned) { right: 0; bottom: 0; width: 100%; height: 100%; gap: 0; opacity: 1; transition: none; }
+.geo-map-slot.results { right: 0; bottom: 0; width: 100%; height: 100%; gap: 0; transition: none; }
 .geo-map-slot.results .geo-map { border-radius: 0; box-shadow: none; }
 .geo-map-slot.results .geo-map-ctl { left: auto; right: 0.6rem; top: 5.2rem; }
-.geo-map-tools { position: absolute; left: 0; bottom: calc(100% + 0.3rem); display: none; gap: 0.2rem; padding: 0.2rem; border-radius: 1rem; background: rgba(26, 16, 70, 0.85); }
-.geo-map-slot:is(:hover, :focus-within, .pinned):not(.results) .geo-map-tools { display: flex; }
-.geo-map-tools button { width: 1.45rem; height: 1.45rem; padding: 0.22rem; border: 0; border-radius: 50%; cursor: pointer; color: var(--geo-ink); background: #fff; display: grid; place-items: center; }
-.geo-map-tools button:hover { background: #e5dbff; }
-.geo-map-tools button[aria-pressed="true"] { color: #fff; background: var(--geo-violet); }
-.geo-map-tools svg { width: 100%; height: 100%; }
+.geo-map-slot.results :is(.geo-map-toggle, .geo-guess-bar) { display: none; }
 .geo-map-host { flex: 1; min-height: 0; width: 100%; }
 .geo-guess-bar:empty { display: none; }
-.geo-guess { width: 100%; height: 1.9rem; border: 0; border-radius: 1rem; cursor: pointer; color: #fff; text-transform: uppercase;
-  font: italic 800 0.78rem/1 system-ui, sans-serif; letter-spacing: 0.03em; background: linear-gradient(180deg, #8fd14f, var(--geo-green) 55%, #4c9a12);
+.geo-guess { min-height: 2.8rem; width: 100%; padding: 0 0.5rem; border: 0; border-radius: 0.9rem; cursor: pointer; color: #fff; text-transform: uppercase;
+  font: italic 800 0.78rem/1.15 system-ui, sans-serif; letter-spacing: 0.03em; background: linear-gradient(180deg, #8fd14f, var(--geo-green) 55%, #4c9a12);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.15); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+/* Grande barre « Valider » de la carte agrandie : 48 px de haut, texte plus lisible. */
+.geo-guess[data-size="large"] { min-height: 3rem; border-radius: 1.1rem; font-size: 1.15rem; }
 .geo-guess:disabled { cursor: default; color: rgba(255, 255, 255, 0.75); background: rgba(70, 64, 92, 0.75); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .geo-guess:not(:disabled):hover { filter: brightness(1.08); }
 .geo-guess:focus-visible { outline: 3px solid var(--geo-gold); }
@@ -213,14 +226,14 @@ a { color: #d0bfff; }
 /* Barre du bas : quitter, drapeau du pays, temps, distance, points, Suivant. */
 .geo-bar { position: absolute; left: 50%; bottom: 0.6rem; translate: -50%; display: flex; align-items: center; gap: 0.85rem; padding: 0.35rem 0.4rem;
   border-radius: 1.6rem; white-space: nowrap; background: linear-gradient(180deg, #4b2bb3, var(--geo-ink)); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
-.geo-bar .geo-round-btn { width: 2rem; height: 2rem; padding: 0.4rem; background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+.geo-bar .geo-round-btn { padding: 0.5rem; background: rgba(255, 255, 255, 0.12); box-shadow: none; }
 .geo-bar-flag { display: block; width: 2.2rem; height: 1.47rem; }
 .geo-bar-flag svg { display: block; width: 100%; height: 100%; }
 .geo-stat { display: flex; flex-direction: column; align-items: center; }
 .geo-stat span { font: italic 800 0.5rem/1.2 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.06em; color: #a78bfa; }
 .geo-stat strong { font: italic 800 1.05rem/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .geo-stat.gold strong { font-size: 1.25rem; color: var(--geo-gold); }
-.geo-next { display: flex; align-items: center; gap: 0.35rem; height: 2.1rem; padding: 0 1rem 0 0.75rem; border: 0; border-radius: 1.1rem; cursor: pointer; color: #fff;
+.geo-next { display: flex; align-items: center; gap: 0.35rem; min-height: 2.8rem; padding: 0 1rem 0 0.75rem; border: 0; border-radius: 1.1rem; cursor: pointer; color: #fff;
   font: italic 800 0.85rem/1 system-ui, sans-serif; text-transform: uppercase; background: linear-gradient(180deg, #8fd14f, var(--geo-green) 55%, #4c9a12);
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
 .geo-next svg { width: 1rem; height: 1rem; }
@@ -250,14 +263,15 @@ a { color: #d0bfff; }
 .geo-map-marker.target svg { display: block; width: 100%; height: 100%; }
 .geo-marker-label { position: absolute; right: -7px; top: -7px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px;
   background: var(--geo-gold, #fecd19); color: #1a1046; font: 800 10px/15px system-ui, sans-serif; text-align: center; }
-.geo-map-ctl { z-index: 2; position: absolute; left: 0.35rem; top: 0.35rem; display: flex; flex-direction: column; gap: 0.15rem; }
-.geo-map-ctl button { width: 1.3rem; height: 1.3rem; padding: 0; font: 700 0.95rem/1 system-ui, sans-serif; border: 0; border-radius: 0.3rem; background: #fff; color: #3c3c3c;
+.geo-map-ctl { z-index: 2; position: absolute; left: 0.35rem; top: 0.35rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.geo-map-ctl button { width: 2.8rem; height: 2.8rem; padding: 0; font: 700 1.35rem/1 system-ui, sans-serif; border: 0; border-radius: 0.3rem; background: #fff; color: #3c3c3c;
   cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
 .geo-map-ctl button:hover { background: #f1f3f5; }
 .geo-map-ctl button:focus-visible { outline: 3px solid #fecd19; }
 .geo-map-error { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 1.3rem; padding: 0.4rem 0.6rem; border-radius: 0.4rem; background: #fff4d6; color: #1f2328; font-size: 0.8rem; font-weight: 600; text-align: center; pointer-events: none; }
 .geo-map-error[hidden] { display: none; }
-.geo-map-attrib { position: absolute; right: 0; bottom: 0; padding: 0 0.3rem; background: rgba(255, 255, 255, 0.8); color: #1f2328; font-size: 0.6rem; }
+.geo-map-attrib { position: absolute; right: 0; bottom: 0; min-height: 2.8rem; min-width: 2.8rem; display: inline-flex; align-items: center; padding: 0 0.4rem;
+  border-radius: 0.6rem 0 0 0; background: rgba(255, 255, 255, 0.8); color: #1f2328; font-size: 0.68rem; }
 
 /* Écran Fin (hors scène) : carte violette, classement avec avatars, carte récapitulative et tableau des manches */
 .geo-end { --geo-ink: #1a1046; --geo-violet: #7950f2; --geo-gold: #fecd19; position: relative; display: grid; gap: 0.8rem; padding: 1rem 1.2rem 1.2rem 1.6rem;

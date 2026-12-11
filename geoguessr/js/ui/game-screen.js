@@ -1,5 +1,5 @@
-// Écran Partie (GEO-02) : panorama Street View plein écran, mini carte (compacte, agrandie au survol, 3 tailles, épinglable) avec son
-// bouton « Deviner », HUD à la GeoGuessr (logo, chrono mm:ss, compteur de manches et total), boutons ronds (je ne sais pas, quitter),
+// Écran Partie (GEO-02) : panorama Street View plein écran, mini carte (réduite dans le coin, agrandie d'un clic : js/ui/map-toggle.js)
+// avec son bouton « Valider », HUD à la GeoGuessr (logo, chrono mm:ss, compteur de manches et total), boutons ronds (je ne sais pas, quitter),
 // résultats de manche (lieu, devinettes, points, carte), fin (classement + carte récapitulative). Le DOM est construit une fois :
 // le panorama et la carte survivent aux rendus, seuls les textes et les panneaux sont mis à jour.
 // Chrono mesuré ici (H-GEO-4) : à son expiration l'UI envoie `timeout` pour le joueur. Manches simultanées (H-GEO-9) : chacun
@@ -8,9 +8,10 @@
 import { esc } from '../../common/ui/svg.js';
 import { createGuessMap } from './guess-map.js';
 import { supportsGoogleMap } from './google-map.js';
-import { EXIT, FINISH, FLAG, GROW, HOME, LOGO, PIN_SOLID, PLAY, PUSHPIN, SHRINK, TROPHY, avatar, flagFor, formatClock, formatDistance, formatPoints } from './icons.js';
+import { EXIT, FINISH, FLAG, GROW, HOME, LOGO, PIN_SOLID, PLAY, SHRINK, TROPHY, avatar, flagFor, formatClock, formatDistance, formatPoints } from './icons.js';
 import { haversineKm } from '../engine/scoring.js';
 import { SHRINK_SECONDS } from '../engine/index.js';
+import { MAP_EVENT, guessButtonHtml, mapExpanded, mapToggleHtml, mapToggleLabel } from './map-toggle.js';
 import { createPanorama, FATAL_ERRORS, isRequestError, loadGmaps, resolveKey, saveKey } from './panorama.js';
 import { poolById, spotLabel } from '../spots.js';
 import { recentLimit, recordRecent } from '../recent.js';
@@ -19,8 +20,6 @@ const SEAT_COLORS = ['#7950f2', '#f76707', '#2f9e44', '#1c7ed6', '#e64980', '#fa
 export const seatColor = (seat) => SEAT_COLORS[seat % SEAT_COLORS.length];
 /** Résultats : zones de la carte plein écran couvertes par la carte Classement (gauche), le HUD (haut) et la barre (bas), en px de scène. */
 const RESULTS_PADDING = { top: 70, right: 30, bottom: 80, left: 250 };
-/** Tailles de la mini carte au survol (1 à 3), changées par les boutons ↖ / ↘. */
-const MAP_SIZES = { min: 1, max: 3, initial: 1 };
 
 /** Clé refusée par la carte Google (`gm_authFailure`) : plus de fond Google jusqu'au rechargement de la page. */
 let googleBroken = false;
@@ -102,9 +101,6 @@ function keyPanel() {
     + '<p class="hint">Sans clé, la partie reste jouable avec la carte : explorez moins, devinez quand même, ou déclarez forfait.</p></div>';
 }
 
-// Bouton sous la carte : grisé tant que l'épingle n'est pas posée, puis vert (« Valider »).
-const GUESS_IDLE = 'Placez votre épingle sur la carte';
-const GUESS_READY = 'Valider';
 
 /** Bandeau quand la requête Street View elle-même a échoué (clé, quota, réseau…) : à distinguer d'un lieu sans panorama. `message` (texte exact de l'erreur Google) est affiché sous la raison quand il existe. */
 const PANO_ERROR_REASONS = {
@@ -135,12 +131,8 @@ export function mountGame(el, controller, ctx) {
     + `<div class="geo-logo" aria-hidden="true">${LOGO}</div>`
     + '<div class="geo-hud" data-geo="hud"></div>'
     + '<div class="geo-turn" data-geo="turn" aria-live="polite"></div>'
-    + `<div class="geo-map-slot" data-geo="map-slot" data-size="${MAP_SIZES.initial}">`
-    + '<div class="geo-map-tools" data-geo="map-tools">'
-    + `<button type="button" data-map="grow" aria-label="Agrandir la carte">${GROW}</button>`
-    + `<button type="button" data-map="shrink" aria-label="Réduire la carte">${SHRINK}</button>`
-    + `<button type="button" data-map="pin" aria-pressed="false" aria-label="Garder la carte ouverte">${PUSHPIN}</button></div>`
-    + '<div class="geo-map-host" data-geo="map"></div><div class="geo-guess-bar" data-geo="guess-bar"></div></div>'
+    + `<div class="geo-map-slot" data-geo="map-slot"><div class="geo-map-frame"><div class="geo-map-host" data-geo="map" id="geo-guess-map"></div>${mapToggleHtml(false)}</div>`
+    + '<div class="geo-guess-bar" data-geo="guess-bar"></div></div>'
     + '<div class="geo-actions" data-geo="actions"></div>'
     + '<div class="geo-results" data-geo="results" hidden></div>'
     + '</div>';
@@ -151,6 +143,7 @@ export function mountGame(el, controller, ctx) {
   const slot = q('map-slot');
   const mapHost = q('map');
   const guessBar = q('guess-bar');
+  const mapToggle = q('map-slot').querySelector('[data-map="toggle"]');
   const actions = q('actions');
   const resultsEl = q('results');
 
@@ -171,8 +164,32 @@ export function mountGame(el, controller, ctx) {
     if (view.phase === 'explore' && !exploring(view)) { guessBar.innerHTML = ''; actions.innerHTML = quitButton; return; } // en attente des autres
     if (!exploring(view)) { guessBar.innerHTML = ''; actions.innerHTML = ''; return; } // résultats : Quitter est dans la barre
     const hasPin = Boolean(map?.pin);
-    guessBar.innerHTML = `<button type="button" class="geo-guess${hasPin ? ' ready' : ''}" data-act="guess" ${hasPin ? '' : 'disabled'}>${hasPin ? GUESS_READY : GUESS_IDLE}</button>`;
+    guessBar.innerHTML = guessButtonHtml(hasPin, expanded);
     actions.innerHTML = `<button type="button" class="geo-round-btn" data-act="timeout" aria-label="Je ne sais pas" title="Je ne sais pas (0 point)">${FLAG}</button>${quitButton}`;
+  };
+
+  // Carte réduite / agrandie (#103) : réduite, le bouton « Agrandir » couvre la carte (inerte pour le clavier et les lecteurs d'écran,
+  // son nom porte l'état via aria-expanded) ; agrandie, il devient « Réduire » en haut à droite. Un pointeur enfoncé hors de la carte ou
+  // Échap la ramènent. Résultats (`interactive` à faux) : pas de bouton, la carte plein écran redevient accessible.
+  let expanded = false;
+  const setExpanded = (open, interactive = true) => {
+    expanded = open;
+    slot.classList.toggle('expanded', open);
+    guessBar.querySelector('[data-act="guess"]')?.setAttribute('data-size', open ? 'large' : 'compact'); // la barre suit, sans être recréée (focus conservé)
+    mapToggle.innerHTML = open ? SHRINK : GROW;
+    mapToggle.setAttribute('aria-expanded', String(open));
+    const label = mapToggleLabel(open);
+    mapToggle.setAttribute('aria-label', label);
+    mapToggle.title = label;
+    if (interactive) {
+      if (open) mapHost.removeAttribute('inert'); else mapHost.setAttribute('inert', '');
+    } else mapHost.removeAttribute('inert');
+  };
+  const onOutside = (e) => { if (expanded && !slot.contains(e.target)) setExpanded(mapExpanded(expanded, MAP_EVENT.OUTSIDE)); };
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !expanded) return;
+    setExpanded(mapExpanded(expanded, MAP_EVENT.ESCAPE));
+    mapToggle.focus();
   };
 
   // Carte : fond Google dès que la Maps JavaScript API est chargée (sinon, ou sans clé, ou clé refusée : tuiles OSM). Tant que l'API
@@ -330,12 +347,14 @@ export function mountGame(el, controller, ctx) {
       resultsEl.hidden = true;
       slot.hidden = !mine;
       slot.classList.remove('results');
+      if (newTurn) setExpanded(mapExpanded(expanded, MAP_EVENT.ENTER));
       syncMap(view, newTurn);
       if (mine) showPanorama(view);
       else refreshTurn(view); // épingle plantée : le panorama reste, bandeau d'attente
       renderActions(view);
     } else {
       slot.hidden = false;
+      setExpanded(mapExpanded(expanded, MAP_EVENT.LEAVE), false);
       slot.classList.add('results'); // avant l'ajustement de la vue : la carte a déjà sa taille finale (sans transition)
       recapBots = view.names.map((_, s) => isBot(s));
       // Lieu vu (H-GEO-11) : mémorisé pour être tiré en dernier aux parties suivantes de cette liste.
@@ -397,18 +416,8 @@ export function mountGame(el, controller, ctx) {
     panoPosition = null;
     render(controller.getView());
   };
-  const sizeMap = (delta) => {
-    const size = Math.max(MAP_SIZES.min, Math.min(MAP_SIZES.max, Number(slot.dataset.size) + delta));
-    slot.dataset.size = String(size);
-  };
   const onClick = (e) => {
-    const tool = e.target.closest('[data-map]')?.dataset.map;
-    if (tool === 'grow' || tool === 'shrink') { sizeMap(tool === 'grow' ? 1 : -1); return; }
-    if (tool === 'pin') {
-      const on = slot.classList.toggle('pinned');
-      e.target.closest('[data-map]').setAttribute('aria-pressed', String(on));
-      return;
-    }
+    if (e.target.closest('[data-map]')?.dataset.map === 'toggle') { setExpanded(mapExpanded(expanded, MAP_EVENT.TOGGLE)); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'guess') {
       if (!map?.pin) { ctx.toast('Placez votre épingle sur la carte.'); return; }
@@ -423,6 +432,9 @@ export function mountGame(el, controller, ctx) {
   };
   el.addEventListener('submit', onSubmit);
   el.addEventListener('click', onClick);
+  const doc = el.ownerDocument;
+  doc.addEventListener('pointerdown', onOutside, true); // capture : vaut même si un enfant (panorama, carte Google) coupe la propagation
+  slot.addEventListener('keydown', onKey);
   const offChange = controller.onChange((view) => { render(view); if (view.phase === 'over') ctx.onEnd(view); });
   render(controller.getView());
   return {
@@ -438,6 +450,8 @@ export function mountGame(el, controller, ctx) {
       globalThis.gm_authFailure = previousAuthFailure;
       el.removeEventListener('submit', onSubmit);
       el.removeEventListener('click', onClick);
+      doc.removeEventListener('pointerdown', onOutside, true);
+      slot.removeEventListener('keydown', onKey);
       el.innerHTML = '';
     },
   };
@@ -482,7 +496,7 @@ export const rulesHtml = () => '<h2>Règles</h2>'
   + '<li>Chrono réduit (option) : dès qu’un joueur a planté son épingle, les autres n’ont plus que 15 secondes.</li>'
   + '<li>3, 5 ou 10 manches ; chrono optionnel par tour ; à son expiration, le tour vaut 0 point.</li>'
   + '<li>Points : 5000 × exp(−distance / échelle), arrondis ; l’échelle suit la taille de la liste (Paris 3 km, France 200 km, Europe 500 km, monde 2000 km), et 5000 sous 25 m (Paris), 100 m (France, Europe) ou 150 m (monde).</li>'
-  + '<li>Carte : la mini carte est en bas à droite ; elle s’agrandit au survol (↖ / ↘ pour choisir sa taille, la punaise pour la garder ouverte). Cliquez ou touchez pour planter l’épingle, glissez pour déplacer, + / − pour zoomer, puis « Valider ». Au clavier : flèches, +, −, Entrée.</li>'
+  + '<li>Carte : la mini carte est réduite en bas à droite ; cliquez ou touchez-la pour l’agrandir (bouton « Réduire » ou clic ailleurs pour la ramener). Sur la carte agrandie, cliquez ou touchez pour planter l’épingle, glissez pour déplacer, + / − pour zoomer, puis « Valider ». Au clavier : Tab jusqu’à « Agrandir la carte », Entrée, puis flèches, +, −, Entrée pour l’épingle, Échap pour réduire.</li>'
   + '<li>Tirage : des pays tous différents quand la liste le permet, et les lieux joués récemment (dans ce navigateur) ne reviennent qu’en dernier.</li>'
   + '<li>Égalité au classement : départagée par l’ordre des épingles.</li>'
   + '<li>Clé Google Maps : fournie par l’hébergeur, ou saisie dans l’écran « clé manquante » (conservée dans ce navigateur).</li></ul>'
