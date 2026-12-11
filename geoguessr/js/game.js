@@ -47,6 +47,7 @@ export const game = {
   },
   ui: { mountGame, renderEnd, rulesHtml, stage: 'landscape', soloLabel: 'Jouer', homeHero: () => HERO, tagline: 'Explorez le panorama, plantez votre épingle.',
     install: true, // bouton « Installer l’application » sur l'accueil
+    fullscreen: false, // #105 : pas de plein écran demandé, les boutons système Android restent atteignables
     notice: false, // nom et visuels propres : pas de mention « Adaptation non officielle »
   },
 };

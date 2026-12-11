@@ -3,7 +3,7 @@
   "short_name": "Où suis-je ?",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "landscape",
   "background_color": "#1a1046",
   "theme_color": "#1a1046",

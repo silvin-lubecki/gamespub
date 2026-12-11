@@ -40,10 +40,9 @@ export const FLAG = svg('<path fill="none" stroke="currentColor" stroke-width="1
 /** Porte de sortie (« Quitter »). */
 export const EXIT = svg('<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 4H6v16h8M10 12h10m-3-3.5L20.5 12 17 15.5"/>');
 
-/** Chevrons de taille de carte et punaise (épingler). */
+/** Chevrons du bouton Agrandir / Réduire la carte de devinette. */
 export const GROW = svg('<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M17 17 7 7m0 7V7h7"/>');
 export const SHRINK = svg('<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m7 7 10 10m0-7v7h-7"/>');
-export const PUSHPIN = svg('<path fill="currentColor" d="M14.8 2.6 21.4 9.2l-1.5 1.5-1-.5-3.6 3.6.4 3.9-1.6 1.6-3.6-3.6-5.3 5.3-1.2-1.2 5.3-5.3-3.6-3.6 1.6-1.6 3.9.4 3.6-3.6-.5-1z"/>');
 
 /** Coupe (carte Classement), lecture (bouton Suivant), maison (Quitter depuis les résultats). */
 export const TROPHY = svg('<path fill="currentColor" d="M7 3h10v2h3v2.5A4.5 4.5 0 0 1 16.2 12 5 5 0 0 1 13 14.8V18h3v2.5H8V18h3v-3.2A5 5 0 0 1 7.8 12 4.5 4.5 0 0 1 4 7.5V5h3zm0 4H6v.5a2.5 2.5 0 0 0 1.2 2.1A8 8 0 0 1 7 8zm10 0v1a8 8 0 0 1-.2 1.6A2.5 2.5 0 0 0 18 7.5V7z"/>');

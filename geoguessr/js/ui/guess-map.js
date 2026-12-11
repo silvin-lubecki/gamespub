@@ -1,6 +1,6 @@
 // GEO-02 : carte de devinette. Fond Google (`google.maps.Map`, js/ui/google-map.js) quand la Maps JavaScript API est chargée, sinon
 // carte « slippy » maison (tuiles OpenStreetMap, zoom 1–12, pan, pin) : même API, mêmes marqueurs (js/ui/map-markers.js).
-// Taille, boutons de taille et bouton « Deviner » : `.geo-map-slot` côté écran Partie.
+// Taille (réduite / agrandie) et bouton « Valider » : `.geo-map-slot` côté écran Partie (js/ui/map-toggle.js).
 // OSM : attribution « © OpenStreetMap contributors » toujours visible. Clavier : flèches = pan, + / − = zoom, Entrée = pin au centre.
 import { clampZoom, clampLat, fitCamera, fromViewport, linePoints, osmTileUrl, tiles, toViewport, worldSize } from './map-math.js';
 import { anchorOf, anchorTransform, markerHtml, pinHtml, zoomControlsHtml } from './map-markers.js';

@@ -161,6 +161,9 @@ export function createPanorama(el, maps, { timeoutMs = CHECK_TIMEOUT_MS, warn } 
     showRoadLabels: false,
     visible: false,
   });
+  // #104 : le panorama est créé une seule fois pour toute la partie ; sans zoom donné, Google part de son zoom par défaut, qu'on relit
+  // ici pour y revenir à chaque lieu. Un `setPosition` / `setPano` conserve sinon le point de vue (rotation et zoom) du lieu précédent.
+  const initialZoom = pano.getZoom?.() ?? 1;
   /** Affiche le lieu demandé, `setPano` (identifiant recalé) ou `setPosition` (latLng, repli), dans la même tâche que `setVisible(true)` :
    * le `status_changed` qui suit peut encore le masquer. */
   const show = (place) => {
@@ -197,6 +200,9 @@ export function createPanorama(el, maps, { timeoutMs = CHECK_TIMEOUT_MS, warn } 
       const current = ++request;
       checkFailure = '';
       pano.setVisible(false); // plus rien du lieu précédent pendant le recalage
+      // Nouveau lieu (donc nouvelle manche) : zoom de départ rétabli, orientation remise comme au premier lieu (#104).
+      pano.setZoom?.(initialZoom);
+      pano.setPov?.({ heading: Math.floor(Math.random() * 360), pitch: 0 });
       pano.setOptions?.(movementOptions(Boolean(next.noMove)));
       const location = { lat: next.lat, lng: next.lng };
       snapToPanorama(maps, location, { label: next.label, radii: next.radii ?? SNAP_RADII, timeoutMs, warn }).then((snap) => {

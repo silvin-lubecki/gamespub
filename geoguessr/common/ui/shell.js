@@ -1,5 +1,5 @@
 // COM-02 (DESIGN-plateforme §5.6, D8) : coquille d'écrans commune — Accueil, Solo, Salon, Partie, Fin, Règles, routage,
-// `?join=`, reprise. Le jeu fournit `game.ui` ({ mountGame(el, controller, ctx), renderEnd(view, ctx), rulesHtml(), stage? }).
+// `?join=`, reprise. Le jeu fournit `game.ui` ({ mountGame(el, controller, ctx), renderEnd(view, ctx), rulesHtml(), stage?, fullscreen? }).
 // Aucun accès au DOM à l'import ; tout passe par `opts` (document, location, storage, réseau, horloge), donc testable en DOM factice.
 //
 // Paramètres d'URL : `?join=`, `?transport=local` ; `?seed=` / `?botDelay=` (solo, ou salle en `transport=local`) ;
@@ -112,7 +112,8 @@ export function startShell(rawGame, opts = {}) {
   const playerName = () => cleanName(store.name.load());
   const goHome = () => loc.assign(loc.pathname + (local ? '?transport=local' : ''));
   const fullscreenIfTouch = () => {
-    if (ui.stage && win?.matchMedia?.('(pointer: coarse)').matches) toggleFullscreen(doc, win.screen, { enterOnly: true });
+    // `ui.fullscreen: false` : le jeu garde les barres système visibles (PWA Android : elles doivent rester atteignables).
+    if (ui.stage && ui.fullscreen !== false && win?.matchMedia?.('(pointer: coarse)').matches) toggleFullscreen(doc, win.screen, { enterOnly: true });
   };
 
   function show(id) {
