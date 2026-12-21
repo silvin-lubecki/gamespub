@@ -26,8 +26,11 @@ export const toView = ([X, Y]) => [PAD + X * UNIT, PAD + Y * UNIT];
 export const fromView = (x, y) => [(x - PAD) / UNIT, (y - PAD) / UNIT];
 /** Coordonnées clientes (pointer event) → demi-unités, à partir du rectangle rendu du `<svg>`. */
 export function clientToBoard(clientX, clientY, rect) {
-  const k = VIEW_W / rect.width;
-  return fromView((clientX - rect.left) * k, (clientY - rect.top) * k);
+  // `<svg>` se dessine en « meet » : si la boîte rendue n'a pas le rapport du viewBox (hauteur `auto` résolue autrement par le navigateur,
+  // Android selon la version), le dessin est centré et réduit à la plus petite dimension — on suit ce rendu, sinon le toucher est décalé (ORA-08).
+  const s = Math.min(rect.width / VIEW_W, (rect.height > 0 ? rect.height : VIEW_H * rect.width / VIEW_W) / VIEW_H); // sans hauteur rendue (test), « meet » suit la largeur
+  const h = rect.height > 0 ? rect.height : VIEW_H * s;
+  return fromView((clientX - rect.left - (rect.width - VIEW_W * s) / 2) / s, (clientY - rect.top - (h - VIEW_H * s) / 2) / s); // px → viewBox → demi-unités
 }
 /** Position aimantée : la boîte de la gemme centrée sur `[X, Y]`, coins pairs, bornée au plateau. */
 export function anchorAt(id, o, [X, Y]) {
