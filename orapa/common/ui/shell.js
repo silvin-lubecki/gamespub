@@ -1,5 +1,5 @@
 // COM-02 (DESIGN-plateforme §5.6, D8) : coquille d'écrans commune — Accueil, Solo, Salon, Partie, Fin, Règles, routage,
-// `?join=`, reprise. Le jeu fournit `game.ui` ({ mountGame(el, controller, ctx), renderEnd(view, ctx), rulesHtml(), stage?, fullscreen? }).
+// `?join=`, reprise. Le jeu fournit `game.ui` ({ mountGame(el, controller, ctx), renderEnd(view, ctx, endData), rulesHtml(), stage?, fullscreen? }).
 // Aucun accès au DOM à l'import ; tout passe par `opts` (document, location, storage, réseau, horloge), donc testable en DOM factice.
 //
 // Paramètres d'URL : `?join=`, `?transport=local` ; `?seed=` / `?botDelay=` (solo, ou salle en `transport=local`) ;
@@ -189,9 +189,11 @@ export function startShell(rawGame, opts = {}) {
   }
 
   function showEnd(view) {
+    // `gameHandle.endData()` (facultatif) : ce que l'écran Partie veut transmettre à l'écran Fin avant d'être démonté (ex. notes).
+    const endData = mounted ? gameHandle?.endData?.() : undefined;
     unmountGame();
     const replay = mode === 'solo' || mode === 'host';
-    el('end').innerHTML = `${ui.renderEnd(view, ctx)}<p class="end-actions">`
+    el('end').innerHTML = `${ui.renderEnd(view, ctx, endData)}<p class="end-actions">`
       + `${replay ? '<button type="button" class="btn" data-act="replay">Rejouer</button>' : ''}`
       + '<button type="button" class="btn secondary" data-act="home">Accueil</button></p>';
     show('end');

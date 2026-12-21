@@ -1,6 +1,6 @@
 // ORA-02 : moteur d'Orapa Mine (DESIGN.md §4) : état, actions, vues par siège. Pur, immuable, déterministe ; le hasard
 // (premier joueur) vit dans l'état (`rng` fonctionnel de common/engine/rng.js). Information cachée : `boards` est privé,
-// une vue ne révèle la mine adverse qu'à la fin.
+// une vue ne révèle la mine adverse qu'à la fin. ORA-10 : `abandon` (phase de jeu, même hors de son tour) → `over { reason: 'abandon' }`.
 import { seedState, next } from '../../common/engine/rng.js';
 import { parseCell, parseEntry } from './coords.js';
 import { GEM_IDS } from './gems.js';
@@ -8,7 +8,7 @@ import { cellContents, validatePlacement } from './placement.js';
 import { traceRay } from './rays.js';
 
 export const STATE_VERSION = 1;
-export const REASONS = ['proposal', 'wrong-proposal', 'catch-up-question', 'draw'];
+export const REASONS = ['proposal', 'wrong-proposal', 'catch-up-question', 'draw', 'abandon'];
 
 const isInt = (n) => Number.isInteger(n);
 const GEM_KEYS = ['id', 'o', 'x', 'y'];
@@ -23,6 +23,7 @@ export const isGemList = (gems) => Array.isArray(gems) && gems.length === GEM_ID
 export function parseAction(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.type === 'setup') return isGemList(raw.gems) ? { type: 'setup', gems: normalizeGems(raw.gems) } : null;
+  if (raw.type === 'abandon') return { type: 'abandon' }; // ORA-10 : voir la solution (phase de jeu, même hors de son tour)
   if (raw.type === 'propose') return isGemList(raw.gems) ? { type: 'propose', gems: normalizeGems(raw.gems) } : null;
   if (raw.type === 'ray') return typeof raw.from === 'string' ? { type: 'ray', from: raw.from } : null;
   if (raw.type === 'cell') {
@@ -80,6 +81,8 @@ export function applyAction(state, seat, raw) {
     }
     return { ok: true, state: { ...state, boards, ready }, events };
   }
+  // ORA-10 : abandon, même hors de son tour (refusé en pose et après la fin) : l'adversaire gagne, puis les deux mines sont révélées.
+  if (action.type === 'abandon' && state.phase === 'play') return finish(state, { winner: 1 - seat, reason: 'abandon' }, [{ type: 'abandoned', by: seat }]);
   if (state.phase !== 'play') return fail('wrong-phase');
   if (seat !== state.turn) return fail('not-your-turn');
   const events = [];
@@ -127,7 +130,7 @@ export function viewFor(state, seat) {
 /** Par défense : liste blanche de types et de champs (aucune coordonnée de gemme, aucun `path`). */
 const EVENT_FIELDS = {
   ready: ['by'], ray: ['by', 'owner', 'from', 'exit', 'color'], cell: ['by', 'owner', 'cell', 'color'],
-  proposed: ['by', 'correct'], 'catch-up': ['seat'], over: ['winner', 'reason'],
+  proposed: ['by', 'correct'], abandoned: ['by'], 'catch-up': ['seat'], over: ['winner', 'reason'],
 };
 export const redactEvents = (events) => events.flatMap((e) => {
   const fields = EVENT_FIELDS[e.type];

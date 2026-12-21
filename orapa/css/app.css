@@ -111,4 +111,7 @@
 .ora-end-board { margin: 0; padding: 0.4rem; border-radius: 0.6rem; border: 3px solid transparent; }
 .ora-end-board.is-found { border-color: var(--ora-ok); background: #eef8f0; }
 .ora-end-board figcaption { font-weight: 600; margin-bottom: 0.2rem; }
+.ora-end-compare { margin-top: 0.8rem; }
+.ora-end-compare h3 { margin: 0.4rem 0 0; }
+.ora-abandon { text-align: center; margin: 0.2rem 0 0.6rem; }
 @media (min-width: 700px) { .ora-end-boards { grid-template-columns: 1fr 1fr; } }
