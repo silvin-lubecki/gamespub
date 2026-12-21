@@ -2,7 +2,7 @@
 // Les trois lignes ci-dessous sont des marqueurs remplacés par `buildGame` (common/tools/build-game.mjs) : ne pas les reformater.
 // En dev (non construit), PRECACHE est vide : le service worker n'est d'ailleurs pas enregistré sur localhost.
 const CACHE_PREFIX = 'ora-';
-const CACHE_VERSION = 'ora-0.4.0';
+const CACHE_VERSION = 'ora-0.5.0';
 const PRECACHE = [
   './',
   './common/ai/turn-driver.js',
@@ -38,23 +38,20 @@ const PRECACHE = [
   './js/engine/colors.js',
   './js/engine/coords.js',
   './js/engine/gems.js',
-  './js/engine/index.js',
+  './js/engine/outline.js',
   './js/engine/placement.js',
   './js/engine/rays.js',
+  './js/engine/solo.js',
   './js/game.js',
   './js/main.js',
   './js/ui/board-svg.js',
-  './js/ui/game-screen.js',
-  './js/ui/gem-editor.js',
-  './js/ui/notepad.js',
-  './js/ui/play-logic.js',
-  './js/ui/setup-screen.js',
+  './js/ui/notes-popup.js',
+  './js/ui/solo-screen.js',
   './js/version.js',
   './manifest.json',
-  'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js',
 ];
 
-// Les fichiers du jeu sont indispensables (addAll : tout ou rien) ; les ressources externes (script PeerJS du CDN) sont facultatives :
+// Les fichiers du jeu sont indispensables (addAll : tout ou rien) ; les ressources externes (CDN) sont facultatives :
 // un CDN injoignable ne doit pas empêcher l'installation, donc le mode hors ligne.
 self.addEventListener('install', (event) => {
   const external = (url) => /^https?:/.test(url);
@@ -81,9 +78,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Ne jamais intercepter le trafic PeerJS (signalisation).
-  if (url.hostname === 'peerjs.com' || url.hostname.endsWith('.peerjs.com')) return;
-  // Hors origine : seulement les ressources externes du précache (le script PeerJS du CDN).
+  // Hors origine : seulement les ressources externes du précache (polices ou scripts d'un CDN).
   if (url.origin !== self.location.origin && !PRECACHE.includes(req.url)) return;
 
   if (req.mode === 'navigate') {

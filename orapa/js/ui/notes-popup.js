@@ -1,0 +1,100 @@
+// ORA-13 : popup de configuration des notes (DESIGN.md §4, §10.3). Fonctions pures : le montage est dans solo-screen.js.
+// Une configuration = masque de traits (§4) d'une gemme de cette couleur autour d'une case ; la popup n'y limite pas les notes (§4.1).
+import { STROKES, STROKE_BITS, NOTE_COLORS, gemOutline } from '../engine/outline.js';
+import { SHAPES, GEMS, gemColor } from '../engine/gems.js';
+import { COLS, ROWS, parseCell } from '../engine/coords.js';
+import { GEM_HEX } from './board-svg.js';
+import { esc, el } from '../../common/ui/svg.js';
+
+export const NOTE_HEX = Object.fromEntries(NOTE_COLORS.map((c) => [c, c === 'blanc' ? GEM_HEX['blanc-carre'] : GEM_HEX[c]]));
+export const NOTE_LABELS = { rouge: 'rouge', jaune: 'jaune', bleu: 'bleu', blanc: 'blanc' };
+export const STROKE_LABELS = { t: 'haut', r: 'droite', b: 'bas', l: 'gauche', d1: 'diagonale \\', d2: 'diagonale /' };
+
+/** Les traits d'un masque, dans l'ordre t r b l d1 d2. */
+export const strokesOf = (mask) => STROKES.filter((s) => (mask & STROKE_BITS[s]) !== 0);
+
+/** Une gemme posée sur la case (0, 0) : `{ dx, dy, w, h, mask }` — décalage de sa case d'origine, taille en demi-unités, traits. */
+const PLACED = NOTE_COLORS.flatMap((color) => GEMS.filter((g) => gemColor(g) === color).flatMap((g) =>
+  SHAPES[g.id].orients.map((s, o) => gemOutline({ id: g.id, o, x: 0, y: 0 }).map(({ cell, stroke }) => ({ color, dx: parseCell(cell).x, dy: parseCell(cell).y, w: s.w, h: s.h, mask: STROKE_BITS[stroke] })))))
+  .flatMap((parts) => {
+    const byCell = new Map();
+    for (const p of parts) { const k = `${p.dx},${p.dy}`; byCell.set(k, byCell.has(k) ? { ...p, mask: byCell.get(k).mask | p.mask } : p); }
+    return [...byCell.values()];
+  });
+
+const CONFIGS = new Map(); // couleur → configurations (sans doublon de masque)
+/** Configurations de traits d'une couleur, toutes cases et orientations confondues : `[{ mask, strokes }]`. */
+export function configurations(color) {
+  if (!CONFIGS.has(color)) {
+    const masks = [...new Set(PLACED.filter((p) => p.color === color).map((p) => p.mask))].sort((a, b) => a - b);
+    CONFIGS.set(color, masks.map((mask) => ({ mask, strokes: strokesOf(mask) })));
+  }
+  return CONFIGS.get(color);
+}
+
+/** Configurations théoriquement possibles pour cette couleur sur cette case (la gemme tient sur le plateau) : masques triés. */
+export function possibleConfigs(color, cell) {
+  const c = parseCell(cell);
+  if (!c) return [];
+  return [...new Set(PLACED.filter((p) => p.color === color
+    && c.x - p.dx >= 0 && c.x - p.dx + p.w / 2 <= COLS && c.y - p.dy >= 0 && c.y - p.dy + p.h / 2 <= ROWS)
+    .map((p) => p.mask))].sort((a, b) => a - b);
+}
+
+/** `cfg` déjà entièrement dans le masque. */
+export const contains = (mask, cfg) => (mask & cfg) === cfg;
+
+/** Ajoute ou retire un trait. */
+export const toggleStroke = (mask, stroke) => mask ^ (STROKE_BITS[stroke] ?? 0);
+
+/** Configurations entièrement dans le masque, maximales (une configuration incluse dans une autre n'est pas répétée). */
+export const configsIn = (mask, all) => all.filter((cfg) => contains(mask, cfg.mask) && !all.some((o) => o.mask !== cfg.mask && contains(cfg.mask, o.mask)));
+
+/** Petit dessin d'un masque (côtés pleins, diagonales) : `size` = côté du carrer en unités du viewBox. */
+export function maskSvg(mask, color, { size = 48, cls = '' } = {}) {
+  const d = { t: [0, 0, size, 0], r: [size, 0, size, size], b: [0, size, size, size], l: [0, 0, 0, size], d1: [0, 0, size, size], d2: [size, 0, 0, size] };
+  const strokes = STROKES.filter((k) => (mask & STROKE_BITS[k]) !== 0).map((k) => el('path', { d: `M${d[k][0]} ${d[k][1]} L${d[k][2]} ${d[k][3]}`, class: 'ora-mask-stroke' })).join('');
+  return el('svg', { viewBox: `0 0 ${size} ${size}`, class: `ora-mask ${cls}`, 'aria-hidden': 'true', style: `--note:${NOTE_HEX[color] ?? '#000'}` },
+    el('rect', { x: 1, y: 1, width: size - 2, height: size - 2, class: 'ora-mask-cell' }) + strokes);
+}
+
+/** La grande case de la popup : 6 boutons-traits (cibles larges), `aria-pressed` selon le brouillon. */
+export function bigCellHtml(mask, color, { readonly = false } = {}) {
+  const size = 180, h = size / 2;
+  const d = { t: `M0 0 L${size} 0`, r: `M${size} 0 L${size} ${size}`, b: `M0 ${size} L${size} ${size}`, l: `M0 0 L0 ${size}`, d1: `M0 0 L${size} ${size}`, d2: `M${size} 0 L0 ${size}` };
+  // `aria-pressed` en clair : `el()` sérialise les booléens nus.
+  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${STROKE_LABELS[k]}"><path d="${d[k]}" class="ora-bit-hit"></path><path d="${d[k]}" class="ora-bit-stroke"></path></g>`;
+  return `<svg viewBox="-20 -20 ${size + 40} ${size + 40}" class="ora-big-cell${readonly ? ' is-locked' : ''}" style="--note:${NOTE_HEX[color] ?? '#000'}" role="group" aria-label="Traits notés sur la case"><rect x="0" y="0" width="${size}" height="${size}" class="ora-bit-cell"></rect>${STROKES.map(btn).join('')}<circle cx="${h}" cy="${h}" r="4" class="ora-bit-dot" aria-hidden="true"></circle></svg>`;
+}
+
+const chip = (cfg, color, attrs) => `<button type="button" class="ora-cfg" data-cfg="${cfg.mask}" ${attrs}>${maskSvg(cfg.mask, color)}<span class="sr-only">${cfg.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}</span></button>`;
+
+/**
+ * Markup de la popup (DESIGN.md §10.3) : grande case à 6 boutons, configurations possibles pas encore prises (touche = ajoute),
+ * configurations déjà dans la note (touche = retire), autres couleurs notées sur la case, Effacer / Annuler / Valider.
+ * `readonly` : couleur verrouillée (H-ORA-13), rien ne se modifie.
+ */
+export function popupHtml({ cell, color, mask, initial, readonly = false, notesOnCell = [] }) {
+  const all = configurations(color);
+  const free = readonly ? [] : possibleConfigs(color, cell).map((m) => ({ mask: m, strokes: strokesOf(m) })).filter((cfg) => !contains(mask, cfg.mask));
+  const taken = configsIn(mask, all);
+  const others = NOTE_COLORS.filter((c) => c !== color && notesOnCell.some((n) => n.color === c));
+  const name = NOTE_LABELS[color] ?? color;
+  const chips = (list, attrs) => list.map((cfg) => chip(cfg, color, attrs(cfg))).join('');
+  const hint = (text) => (text ? `<p class="ora-popup-hint">${text}</p>` : '');
+  return `<div class="ora-popup-backdrop"><div class="ora-popup" role="dialog" aria-modal="true" aria-label="Notes ${esc(name)} en ${esc(cell)}" data-popup="${esc(cell)} ${esc(color)}">
+  <p class="ora-popup-title">Notes <b class="ora-popup-color" style="--note:${NOTE_HEX[color]}">${esc(name)}</b> en ${esc(cell)}${readonly ? ' <span class="ora-lock">🔒 verrouillée</span>' : ''}</p>
+  ${bigCellHtml(mask, color, { readonly })}
+  <div class="ora-popup-chips" data-chips="possible">${readonly ? '' : hint(free.length ? 'Configurations possibles pas encore notées — touchez pour ajouter :' : 'Toutes les configurations possibles sont notées.')}
+    ${chips(free, (c) => `style="--note:${NOTE_HEX[color]}" aria-pressed="false" title="Ajouter ${c.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}"`)}</div>
+  <div class="ora-popup-chips" data-chips="taken">${hint(taken.length ? (readonly ? 'Configurations notées :' : 'Configurations dans la note — touchez pour retirer :') : '')}
+    ${chips(taken, (c) => (readonly ? 'disabled' : `data-cfg-taken="1" aria-pressed="true" title="Retirer ${c.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}"`))}</div>
+  <div class="ora-popup-chips" data-chips="others">${hint(others.length ? 'Autres couleurs sur cette case :' : '')}
+    ${others.map((c) => `<button type="button" class="ora-chip" data-popup-color="${c}" style="--note:${NOTE_HEX[c]}">${esc(NOTE_LABELS[c])}</button>`).join('')}</div>
+  <div class="dialog-actions">
+    <button type="button" class="btn secondary" data-act="popup-clear" ${readonly || mask === 0 ? 'disabled' : ''}>Effacer cette couleur</button>
+    <button type="button" class="btn secondary" data-act="popup-cancel">Annuler</button>
+    <button type="button" class="btn" data-act="popup-ok" ${readonly ? '' : mask === initial ? 'disabled' : ''}>${readonly ? 'Fermer' : 'Valider'}</button>
+  </div>
+</div></div>`;
+}

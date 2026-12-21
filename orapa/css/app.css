@@ -5,19 +5,8 @@
 .orapa .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
 .orapa kbd { font: inherit; font-size: 0.75em; opacity: 0.7; border: 1px solid currentColor; border-radius: 0.2em; padding: 0 0.3em; }
 
-/* Éditeur de gemmes : barre, plateau, commandes */
-.ora-editor-root { outline: none; user-select: none; -webkit-user-select: none; touch-action: none; }
-.ora-editor { display: flex; flex-direction: column; gap: 0.5rem; align-items: center; }
-.ora-bar { display: flex; justify-content: space-between; gap: 0.25rem; width: 100%; }
-.ora-gem-btn { flex: 1 1 0; min-width: 44px; min-height: 56px; padding: 0.3rem; background: var(--ora-paper); border: 2px solid #d9d2c3; border-radius: 0.5rem; cursor: grab; touch-action: none; }
-.ora-gem-btn.is-placed { background: #eeeae2; }
-.ora-gem-btn.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; cursor: pointer; }
-.ora-gem-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.ora-gem-mini { display: block; width: 100%; max-height: 48px; }
-.ora-board-wrap { width: 100%; }
+/* Plateau SVG (ORA-04) */
 .ora-board-svg { display: block; width: 100%; height: auto; touch-action: manipulation; } /* tactile : ni délai ni zoom au double toucher (ORA-08) */
-.ora-controls { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
-
 .ora-board-bg { fill: var(--ora-paper); }
 .ora-grid-lines line { stroke: #cfc6b4; stroke-width: 1; }
 .ora-cell { fill: transparent; }
@@ -25,93 +14,93 @@
 .ora-cell.is-pickable:hover, .ora-cell.is-pickable:focus-visible, .ora-entry .is-pickable:hover, .ora-entry .is-pickable:focus-visible { fill: rgba(44, 90, 160, 0.15); outline: none; }
 .ora-entry rect { fill: transparent; }
 .ora-entry-label { font-size: 20px; fill: var(--ora-ink); font-weight: 600; pointer-events: none; }
-.ora-gem { cursor: grab; }
 .ora-gem-face { fill: var(--fill); stroke: var(--tone); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ora-gem-lines line { stroke: rgba(0, 0, 0, 0.35); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
-.ora-gem.is-ghost-ok, .ora-gem.is-ghost-bad { opacity: 0.75; cursor: grabbing; }
-.ora-gem.is-ghost-ok .ora-gem-face { stroke-dasharray: 8 6; }
-.ora-gem.is-ghost-bad .ora-gem-face { stroke-dasharray: 8 6; }
-.ora-gem.is-bad .ora-gem-face { stroke-width: 4; }
-.ora-gem-mini .ora-gem-face { stroke-width: 0.25; }
-.ora-gem-mini .ora-gem-lines line { stroke-width: 0.1; }
 .ora-ray-casing { fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 .ora-ray-line { fill: none; stroke: var(--ray); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
-.ora-ray.is-transparent .ora-ray-line { stroke-dasharray: 6 6; }
+.ora-ray.is-transparent .ora-ray-casing { stroke: rgba(0, 0, 0, 0.35); stroke-width: 4; }
 .ora-ray.is-transparent .ora-ray-casing { stroke: rgba(0, 0, 0, 0.35); stroke-width: 4; }
 
-/* Écran de pose */
-.ora-setup { display: flex; flex-direction: column; gap: 0.5rem; align-items: stretch; }
-.ora-setup-bar { display: flex; flex-direction: column; gap: 0.4rem; align-items: center; }
-.ora-setup-title { margin: 0; }
-.ora-setup-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
-.ora-status { margin: 0; min-height: 1.4em; font-weight: 600; color: var(--ora-ok); }
-.ora-status.is-error { color: var(--ora-bad); }
-.ora-waiting p { margin: 0.4em 0; }
-.ora-colors { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.3rem 1rem; }
+/* Légende des teintes (règles, fin) */
 .ora-colors li { display: flex; align-items: center; gap: 0.5rem; }
-.ora-swatch { width: 3rem; height: 1.05rem; flex: none; }
-.ora-swatch line { stroke: var(--ray); stroke-width: 8; stroke-linecap: round; }
+.ora-colors li { display: flex; align-items: center; gap: 0.5rem; }
+.ora-swatch line.is-transparent { stroke: var(--ray); stroke-dasharray: 4 4; }
+.ora-swatch line.is-transparent { stroke: var(--ray); stroke-dasharray: 4 4; }
 .ora-swatch line.is-transparent { stroke: var(--ray); stroke-dasharray: 4 4; }
 
-/* Écran de jeu (ORA-05) : bandeau, onglets, deux zones, journal, proposition */
+/* Écran de jeu (ORA-05, ORA-13) : bandeau, palette, journal */
 .ora-play { display: flex; flex-direction: column; gap: 0.6rem; }
 .ora-banner { margin: 0; font-weight: 600; }
-.ora-pill { display: inline-block; margin-top: 0.3rem; padding: 0.35rem 0.7rem; border-radius: 999px; background: #fff3cd; color: #7a3b00; border: 2px solid #f5a623; font-weight: 600; }
-.ora-tabs { display: flex; gap: 0.4rem; }
-.ora-tab { flex: 1 1 0; }
-.ora-tab.is-on, .ora-mode.is-on { background: var(--accent); color: #fff; }
-.ora-zone h3 { margin: 0.2rem 0; }
 .ora-modes { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: center; }
-.ora-mode { flex: 1 1 0; min-width: 0; padding-inline: 0.3rem; font-size: 0.95rem; } /* téléphone 360 px : les quatre modes tiennent sur une ligne */
-.ora-hint { margin: 0.3rem 0; color: var(--muted); font-size: 0.9rem; min-height: 1.4em; }
-.ora-journal { text-align: left; border: 2px solid #d9d2c3; border-radius: 0.5rem; background: var(--panel); }
+.ora-mode { flex: 1 1 0; min-width: 0; padding-inline: 0.3rem; font-size: 0.95rem; } /* téléphone 360 px : les deux actions tiennent sur une ligne */
+.ora-mode.is-on { background: var(--accent); color: #fff; }
 .ora-journal > summary { cursor: pointer; padding: 0.6rem 0.8rem; font-weight: 600; min-height: 2.75rem; }
-.ora-log { list-style: none; margin: 0; padding: 0 0.8rem 0.6rem; max-height: 40vh; overflow-y: auto; font-size: 0.95rem; }
-.ora-log li { padding: 0.3rem 0; border-top: 1px solid #eee7d8; }
+.ora-journal > summary { cursor: pointer; padding: 0.6rem 0.8rem; font-weight: 600; min-height: 2.75rem; }
+.ora-log li[data-last] { font-weight: 600; }
+.ora-log li[data-last] { font-weight: 600; }
 .ora-log li[data-last] { font-weight: 600; }
 .ora-journal-empty { padding: 0 0.8rem 0.6rem; min-height: 0; }
-.ora-propose-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin: 0.4rem 0; }
-/* Marqueurs de question numérotés (ORA-06, §8.5) : entrée en jaune, sortie de la couleur de la réponse, même numéro */
-.ora-marks { pointer-events: none; }
-.ora-mark-ring { fill: var(--ora-paper); stroke: #f5c400; stroke-width: 7; }
-.ora-mark-exit { fill: var(--mark); stroke: rgba(0, 0, 0, 0.45); stroke-width: 1.5; }
-.ora-mark { pointer-events: none; }
-.ora-mark.is-editable { pointer-events: auto; cursor: pointer; }
-.ora-mark-hit { fill: transparent; }
-.ora-mark-badge { fill: #ffd43b; stroke: #7a5900; stroke-width: 1.5; }
-.ora-mark-num { font-size: 15px; font-weight: 700; fill: #1f1d1e; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-/* Bloc-notes (ORA-06) */
-.ora-notes { pointer-events: none; }
-.ora-note-seg { stroke: var(--note); stroke-width: 5; stroke-linecap: round; }
-.ora-note-stroke { stroke-width: 4; } /* ORA-08 : trait de case au doigt */
-.ora-note-half { fill: var(--note); fill-opacity: 0.55; stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; }
-.ora-note-fill { fill: var(--note); fill-opacity: 0.4; stroke: none; }
-.ora-note-cell { fill: var(--note); stroke: rgba(0, 0, 0, 0.4); stroke-width: 1.5; }
-.ora-note-x { stroke: var(--ora-ink); stroke-width: 5; stroke-linecap: round; fill: none; }
-/* ORA-08 : précède le plateau et reste collée en haut pendant qu'on parcourt le plateau */
-.ora-notepad { display: flex; flex-direction: column; gap: 0.35rem; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 0.2rem 0; border-radius: 0 0 0.5rem 0.5rem; }
-.ora-note-row { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: center; }
-.ora-note-row .ora-mode { flex: 0 1 8rem; }
 .ora-swatch-btn { width: 2.75rem; height: 2.75rem; border-radius: 0.5rem; border: 3px solid #d9d2c3; background: var(--swatch); cursor: pointer; font-size: 1.3rem; font-weight: 700; color: var(--ora-ink); }
 .ora-swatch-btn.is-on { border-color: var(--ora-ink); box-shadow: 0 0 0 2px var(--accent); }
-.ora-ray.is-new .ora-ray-line { stroke-dasharray: 4000; stroke-dashoffset: 4000; animation: ora-draw 1.2s ease-out forwards; }
-.ora-ray.is-new .ora-ray-casing { stroke-dasharray: 4000; stroke-dashoffset: 4000; animation: ora-draw 1.2s ease-out forwards; }
-@keyframes ora-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .ora-ray.is-new .ora-ray-line, .ora-ray.is-new .ora-ray-casing { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; } }
-/* à partir de 700 px (tablette, pliable déplié, bureau) : mine à gauche plus étroite, déductions, journal latéral */
-.orapa.orapa-wide { max-width: 64rem; }
-.ora-play.is-wide { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(13rem, 2fr); gap: 0.8rem; align-items: start; }
-.ora-play.is-wide .ora-banner { grid-column: 1 / -1; }
-.ora-play.is-wide .ora-journal { align-self: stretch; }
-.ora-play.is-wide .ora-log { max-height: none; } /* ORA-09 : hauteur auto, le journal replié laisse la place au plateau */
-.ora-play.is-wide .ora-editor-root { touch-action: pan-y; }
 
-/* Fin (ORA-05) */
+/* Fin (ORA-05, ORA-13) */
 .ora-end-boards { display: grid; grid-template-columns: 1fr; gap: 0.8rem; margin: 0.8rem 0; text-align: center; }
-.ora-end-board { margin: 0; padding: 0.4rem; border-radius: 0.6rem; border: 3px solid transparent; }
-.ora-end-board.is-found { border-color: var(--ora-ok); background: #eef8f0; }
 .ora-end-board figcaption { font-weight: 600; margin-bottom: 0.2rem; }
-.ora-end-compare { margin-top: 0.8rem; }
-.ora-end-compare h3 { margin: 0.4rem 0 0; }
-.ora-abandon { text-align: center; margin: 0.2rem 0 0.6rem; }
+.ora-end-board figcaption { font-weight: 600; margin-bottom: 0.2rem; }
 @media (min-width: 700px) { .ora-end-boards { grid-template-columns: 1fr 1fr; } }
+
+/* Écran solo v2 (ORA-13) : un plateau, palette, popup de notes ; téléphone d'abord, deux colonnes à partir de 700 px */
+.ora-solo-root { max-width: 30rem; }
+.ora-solo .ora-solo-board { touch-action: manipulation; }
+.ora-solo-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: center; }
+.ora-solo-actions .ora-modes { flex: 1 1 100%; display: flex; gap: 0.35rem; }
+.ora-solo-actions .ora-mode { flex: 1 1 0; min-height: 2.75rem; }
+.ora-solo-palette { display: flex; gap: 0.5rem; }
+.ora-solo-palette .ora-swatch-btn { width: 2.75rem; height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; }
+.ora-solo-palette .ora-swatch-btn[data-locked] { background: var(--swatch); }
+.ora-solo-undo { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
+.ora-solo-undo .btn { min-height: 2.75rem; }
+.ora-solo-marks, .ora-solo-notes, .ora-solo-cells, .ora-diff { pointer-events: none; }
+.ora-solo-mark { fill: var(--ray); stroke: var(--ora-ink); stroke-width: 1.5; }
+.ora-solo-cellmark { fill: var(--note); stroke: var(--ora-ink); stroke-width: 2; }
+.ora-solo-note-casing { stroke: var(--ora-ink); stroke-width: 8; stroke-linecap: round; }
+.ora-solo-note { stroke: var(--note); stroke-width: 5; stroke-linecap: round; }
+.ora-diff-line { stroke: var(--note); stroke-width: 5; stroke-linecap: round; }
+.ora-diff-line.is-missing { stroke-dasharray: 7 6; }
+.ora-diff-line.is-extra { stroke-dasharray: 3 9; stroke-width: 7; }
+.ora-diff-line.is-wrong { stroke-width: 9; stroke-opacity: 0.55; }
+.ora-end-legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; justify-content: center; font-size: 0.9rem; }
+.ora-end-legend li { display: flex; align-items: center; gap: 0.4rem; }
+/* Popup de notes (§10.3) : feuille ancrée en bas sur téléphone, centrée à partir de 700 px */
+.ora-popup-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.ora-popup { width: 100%; max-width: 30rem; max-height: 90vh; overflow-y: auto; box-sizing: border-box; background: var(--panel, #fff); color: var(--ora-ink); border-radius: 0.9rem 0.9rem 0 0; padding: 1rem; display: flex; flex-direction: column; gap: 0.7rem; align-items: center; text-align: center; box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); }
+.ora-popup-title { margin: 0; font-weight: 600; }
+.ora-popup-color { color: var(--note); text-decoration: underline; }
+.ora-big-cell { width: min(15rem, 70vw); height: auto; touch-action: manipulation; }
+.ora-bit-cell { fill: #fbf7ee; stroke: #d9d2c3; stroke-width: 1; }
+.ora-bit { cursor: pointer; outline: none; }
+.ora-bit-hit { stroke: transparent; stroke-width: 44; fill: none; } /* cible large (≥ 44 px) */
+.ora-bit-stroke { stroke: var(--note); stroke-width: 9; stroke-linecap: round; fill: none; stroke-opacity: 0.18; }
+.ora-bit[aria-pressed="true"] .ora-bit-stroke { stroke-opacity: 1; }
+.ora-bit:focus-visible .ora-bit-stroke { stroke: var(--accent); stroke-opacity: 1; }
+.ora-big-cell.is-locked .ora-bit-stroke { stroke: var(--note); stroke-opacity: 1; }
+.ora-big-cell.is-locked .ora-bit { cursor: default; }
+.ora-bit-dot { fill: #d9d2c3; }
+.ora-popup-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; }
+.ora-popup-hint { flex: 1 1 100%; margin: 0; font-size: 0.9rem; opacity: 0.8; }
+.ora-cfg { width: 3rem; height: 3rem; padding: 0.2rem; border: 2px solid #d9d2c3; border-radius: 0.5rem; background: #fff; cursor: pointer; }
+.ora-cfg[aria-pressed="true"] { border-color: var(--ora-ink); box-shadow: 0 0 0 2px var(--accent); }
+.ora-cfg[disabled] { cursor: default; }
+.ora-mask { width: 100%; height: 100%; display: block; }
+.ora-mask-cell { fill: none; stroke: #eee7d8; }
+.ora-mask-stroke { stroke: var(--note); stroke-width: 5; stroke-linecap: round; fill: none; }
+.ora-chip { min-height: 2.75rem; padding: 0 0.8rem; border: 2px solid var(--note); border-radius: 1rem; background: #fff; color: var(--ora-ink); font-weight: 600; cursor: pointer; }
+.ora-popup .dialog-actions { width: 100%; flex-wrap: wrap; }
+.ora-popup .dialog-actions .btn { min-height: 2.75rem; flex: 1 1 auto; }
+.ora-solo-root.ora-solo-wide { max-width: 48rem; }
+.ora-solo.is-wide { display: grid; grid-template-columns: minmax(0, 3fr) minmax(13rem, 2fr); gap: 0.8rem; align-items: start; }
+.ora-solo.is-wide .ora-solo-banner, .ora-solo.is-wide .ora-solo-actions { grid-column: 1 / -1; }
+.ora-solo.is-wide .ora-solo-actions .ora-modes { flex: 0 1 auto; }
+.ora-solo.is-wide .ora-solo-side { align-self: stretch; }
+.ora-solo.is-wide .ora-log { max-height: none; }
+@media (min-width: 700px) { .ora-popup-backdrop { align-items: center; } .ora-popup { border-radius: 0.9rem; } }

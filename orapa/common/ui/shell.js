@@ -404,7 +404,7 @@ export function startShell(rawGame, opts = {}) {
       case 'solo': openSolo(); break;
       case 'solo-start': launchSoloFromForm(); break;
       case 'resume': { const data = store.solo.load(); if (data) { const { state, game: _g, ...setup } = data; startSolo(setup, state); } break; }
-      case 'hotseat': startHotseat(); break;
+      case 'hotseat': if (multi) startHotseat(); break;
       case 'room': startHost(); break;
       case 'resume-room': { const saved = savedRoom(); if (saved) startHost(saved); break; }
       case 'install':
@@ -436,7 +436,8 @@ export function startShell(rawGame, opts = {}) {
     watchUpdates(win, { doc });
   }
 
-  if (params.join) join(params.join);
+  const multi = game.seats.max > 1; // a single-seat game has no room: `?join` and `?dev=hotseat` are ignored
+  if (params.join && multi) join(params.join);
   else show('home');
 
   return { show, close: () => { shutdown(); installer?.dispose(); mode = null; } };
