@@ -19,7 +19,7 @@ const ASKED = '#f5c400'; // jaune : entrée demandée
 const INK = '#1f1d1e';
 const f = (n) => String(Math.round(n * 100) / 100);
 
-export const createNotepad = () => ({ segments: [], cells: [], markers: [], hidden: [], past: [], future: [] });
+export const createNotepad = () => ({ segments: [], cells: [], markers: [], hidden: [], strokes: [], halves: [], fills: [], past: [], future: [] });
 
 const segKey = (s) => {
   const [a, b] = [[s.x1, s.y1], [s.x2, s.y2]].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -28,9 +28,9 @@ const segKey = (s) => {
 const sameSeg = (a, b) => segKey(a) === segKey(b);
 
 /** Nouvel état noté dans l'historique : `past` reçoit l'état courant, `future` est abandonné. */
-const commit = (np, next) => ({ ...np, ...next, past: [...np.past, snapshot(np)], future: [] });
-const snapshot = (np) => ({ segments: np.segments, cells: np.cells, markers: np.markers, hidden: np.hidden });
-const restore = (s, np, past, future) => ({ ...np, ...s, segments: [...s.segments], cells: [...s.cells], markers: [...s.markers], hidden: [...s.hidden], past, future });
+const commit = (np, next) => ({ ...np, ...next, fills: closedFills({ ...np, ...next }), past: [...np.past, snapshot(np)], future: [] });
+const snapshot = (np) => ({ segments: np.segments, cells: np.cells, markers: np.markers, hidden: np.hidden, strokes: np.strokes, halves: np.halves, fills: np.fills });
+const restore = (s, np, past, future) => ({ ...np, ...s, segments: [...s.segments], cells: [...s.cells], markers: [...s.markers], hidden: [...s.hidden], strokes: [...(s.strokes ?? [])], halves: [...(s.halves ?? [])], fills: [...(s.fills ?? [])], past, future });
 
 /** Case vide (`{ cell }` → `null`) → `''`, pour une clé de map. */
 const cellKey = (c) => c ?? '';
@@ -70,7 +70,7 @@ export function hideMarker(np, from) {
 
 export const undo = (np) => (np.past.length ? restore(np.past[np.past.length - 1], np, np.past.slice(0, -1), [...np.future, snapshot(np)]) : np);
 export const redo = (np) => (np.future.length ? restore(np.future[np.future.length - 1], np, [...np.past, snapshot(np)], np.future.slice(0, -1)) : np);
-export const clearNotes = (np) => commit(np, { segments: [], cells: [], markers: [], hidden: [] });
+export const clearNotes = (np) => commit(np, { segments: [], cells: [], markers: [], hidden: [], strokes: [], halves: [], fills: [] });
 
 /**
  * Marqueurs à afficher : les rayons demandés (`{ from, exit, color }`, dans l'ordre des questions) sont numérotés à partir
@@ -114,6 +114,21 @@ export function segmentAt([X, Y], tol = 0.75) {
   return best;
 }
 
+/** Côté de grille (horizontal ou vertical, jamais une diagonale) le plus proche dans la tolérance : doigt près d'une ligne (ORA-08). */
+export function sideAt([X, Y], tol = 0.5) {
+  if (!(X >= 0 && X <= WIDTH && Y >= 0 && Y <= HEIGHT)) return null;
+  let best = null; let bestD = tol;
+  for (let y = 0; y <= ROWS; y += 1) for (let x = 0; x < COLS; x += 1) {
+    const d = Math.abs(Y - 2 * y);
+    if (d < bestD && X >= 2 * x && X <= 2 * x + 2) { bestD = d; best = { x1: 2 * x, y1: 2 * y, x2: 2 * x + 2, y2: 2 * y }; }
+  }
+  for (let x = 0; x <= COLS; x += 1) for (let y = 0; y < ROWS; y += 1) {
+    const d = Math.abs(X - 2 * x);
+    if (d < bestD && Y >= 2 * y && Y <= 2 * y + 2) { bestD = d; best = { x1: 2 * x, y1: 2 * y, x2: 2 * x, y2: 2 * y + 2 }; }
+  }
+  return best;
+}
+
 function distSeg(p, a, b) {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -129,7 +144,7 @@ export function cellAt([X, Y]) {
 
 /** Notes (segments et cases) en SVG, dans le repère du plateau. */
 export function notesSvg(np) {
-  const segs = np.segments.map((s) => el('line', { x1: f(toView([s.x1, s.y1])[0]), y1: f(toView([s.x1, s.y1])[1]), x2: f(toView([s.x2, s.y2])[0]), y2: f(toView([s.x2, s.y2])[1]), class: 'ora-note-seg', style: `--note:${NOTE_HEX[s.color] ?? INK}` }));
+  const segs = np.segments.map((s) => el('line', { x1: f(toView([s.x1, s.y1])[0]), y1: f(toView([s.x1, s.y1])[1]), x2: f(toView([s.x2, s.y2])[0]), y2: f(toView([s.x2, s.y2])[1]), class: 'ora-note-seg', 'data-seg': segKey(s), style: `--note:${NOTE_HEX[s.color] ?? INK}` }));
   const cells = np.cells.map(({ cell, color }) => {
     const c = parseCell(cell);
     const [cx, cy] = toView([2 * c.x + 1, 2 * c.y + 1]);
@@ -137,7 +152,11 @@ export function notesSvg(np) {
       ? el('path', { class: 'ora-note-x', d: `M${f(cx - 9)} ${f(cy - 9)} L${f(cx + 9)} ${f(cy + 9)} M${f(cx + 9)} ${f(cy - 9)} L${f(cx - 9)} ${f(cy + 9)}` })
       : el('circle', { cx: f(cx), cy: f(cy), r: 15, class: 'ora-note-cell', style: `--note:${NOTE_HEX[color] ?? INK}` });
   });
-  return `<g class="ora-notes" aria-hidden="true">${segs.join('')}${cells.join('')}</g>`;
+  const points = (poly) => poly.map((pt) => f(toView(pt)[0]) + ',' + f(toView(pt)[1])).join(' ');
+  const fills = (np.fills ?? []).map(({ cell, color }) => { const c = parseCell(cell); const [x, y] = toView([2 * c.x, 2 * c.y]); return el('rect', { x: f(x + 2), y: f(y + 2), width: f(2 * UNIT - 4), height: f(2 * UNIT - 4), class: 'ora-note-fill', style: `--note:${NOTE_HEX[color] ?? INK}`, 'data-fill': cell }); });
+  const halves = (np.halves ?? []).map((h) => { const g = strokeGeom(h.cell, (np.strokes ?? []).find((st) => st.cell === h.cell)?.kind ?? 'd1'); return g ? el('polygon', { points: points(h.part === 'A' ? g.halfA : g.halfB), class: 'ora-note-half', style: `--note:${NOTE_HEX[h.color] ?? INK}`, 'data-half': `${h.cell}${h.part}` }) : ''; });
+  const strokes = (np.strokes ?? []).map((st) => { const g = strokeGeom(st.cell, st.kind); return g ? el('line', { x1: f(toView(g.a)[0]), y1: f(toView(g.a)[1]), x2: f(toView(g.b)[0]), y2: f(toView(g.b)[1]), class: 'ora-note-seg ora-note-stroke', style: `--note:${st.color ? (NOTE_HEX[st.color] ?? INK) : INK}`, 'data-stroke': `${st.cell} ${st.kind}` }) : ''; });
+  return `<g class="ora-notes" aria-hidden="true">${fills.join('')}${halves.join('')}${segs.join('')}${strokes.join('')}${cells.join('')}</g>`;
 }
 
 /** Coin libre de la cible d'entrée (loin de l'étiquette, décalée vers le plateau) : le numéro s'y pose. */
@@ -192,7 +211,60 @@ export function notepadBarHtml(np, ui) {
     + `<div class="ora-note-row"><button type="button" class="btn secondary" data-act="note-undo"${np.past.length ? '' : ' disabled'}>Annuler</button><button type="button" class="btn secondary" data-act="note-redo"${np.future.length ? '' : ' disabled'}>Rétablir</button><button type="button" class="btn secondary" data-act="note-clear"${notesCount(np) ? '' : ' disabled'}>Tout effacer</button></div></div>`;
 }
 
-export const notesCount = (np) => np.segments.length + np.cells.length + np.markers.length + np.hidden.length;
+export const notesCount = (np) => np.segments.length + np.cells.length + np.markers.length + np.hidden.length + (np.strokes?.length ?? 0) + (np.halves?.length ?? 0);
+
+/**
+ * Doigt (ORA-08), outil Segments : le trait d'une case tourne ╲ → horizontal → ╱ → vertical ; un 5e toucher efface la case
+ * (comme l'outil effaçait déjà au second toucher). Chaque trait a la couleur choisie au moment où il a été posé/tourné.
+ */
+export const STROKE_KINDS = ['d1', 'h', 'd2', 'v'];
+/** Extémités du trait dans le repère du plateau (demi-unités) : moitié A au-dessus / à gauche, B en dessous / à droite. */
+export function strokeGeom(cell, kind) {
+  const c = parseCell(cell);
+  if (!c) return null;
+  const x = 2 * c.x; const y = 2 * c.y;
+  const lines = { d1: [[x, y], [x + 2, y + 2]], h: [[x, y + 1], [x + 2, y + 1]], d2: [[x, y + 2], [x + 2, y]], v: [[x + 1, y], [x + 1, y + 2]] };
+  return { a: lines[kind][0], b: lines[kind][1], halfA: { d1: [[x + 2, y], [x + 2, y + 2], [x, y]], h: [[x, y], [x + 2, y], [x + 2, y + 1], [x, y + 1]], d2: [[x, y], [x + 2, y], [x, y + 2]], v: [[x, y], [x + 1, y], [x + 1, y + 2], [x, y + 2]] }[kind], halfB: { d1: [[x, y], [x + 2, y + 2], [x, y + 2]], h: [[x, y + 1], [x + 2, y + 1], [x + 2, y + 2], [x, y + 2]], d2: [[x + 2, y], [x + 2, y + 2], [x, y + 2]], v: [[x + 1, y], [x + 2, y], [x + 2, y + 2], [x + 1, y + 2]] }[kind] };
+}
+
+/** Boucle fermée : toute case dont les quatre côtés de grille sont notés dans une même couleur (hors ✕) est remplie. */
+function closedFills(np) {
+  const byKey = new Map(np.segments.map((sg) => [segKey(sg), sg.color]));
+  const fills = [];
+  for (let y = 0; y < ROWS; y += 1) for (let x = 0; x < COLS; x += 1) {
+    const sides = [[2 * x, 2 * y, 2 * x + 2, 2 * y], [2 * x, 2 * y + 2, 2 * x + 2, 2 * y + 2], [2 * x, 2 * y, 2 * x, 2 * y + 2], [2 * x + 2, 2 * y, 2 * x + 2, 2 * y + 2]];
+    const colors = sides.map((sd) => byKey.get(segKey({ x1: sd[0], y1: sd[1], x2: sd[2], y2: sd[3] })));
+    const color = colors[0];
+    if (color && colors.every((c) => c === color)) fills.push({ cell: cellName(x, y), color });
+  }
+  return fills;
+}
+
+/**
+ * Toucher d'une case à la moitié près (doigt). `picking` : une couleur vient d'être choisie → le toucher remplit une moitié
+ * (A, puis B) ; ✕ efface la case (moitiés et trait). Sinon le trait tourne, puis la case s'efface. Renvoie le même état si rien ne change.
+ */
+export function cellTap(np, cell, color, { picking = false } = {}) {
+  const name = typeof cell === 'string' ? cell : (cell && cellName(cell.x, cell.y));
+  if (!name || !parseCell(name)) return np;
+  const strokes = np.strokes ?? []; const halves = np.halves ?? [];
+  const i = strokes.findIndex((st) => st.cell === name);
+  if (i < 0) return color === EMPTY ? np : commit(np, { strokes: [...strokes, { cell: name, kind: STROKE_KINDS[0], color }] });
+  if (picking) {
+    const mine = halves.filter((h) => h.cell === name);
+    if (color === EMPTY) return commit(np, { halves: halves.filter((h) => h.cell !== name), strokes: strokes.filter((x) => x !== strokes[i]) }); // gomme : la case entière
+    if (mine.length < 2) { // moitié A (au-dessus / à gauche du trait) puis B
+      const part = mine.length === 0 ? 'A' : (mine[0].part === 'A' ? 'B' : 'A');
+      return commit(np, { halves: [...halves.filter((h) => h.cell !== name), ...mine, { cell: name, part, color }] });
+    } // deux moitiés pleines : le trait tourne, les moitiés partent
+  }
+  const st = strokes[i];
+  const k = STROKE_KINDS.indexOf(st.kind);
+  if (k === STROKE_KINDS.length - 1 || st.color === EMPTY) return commit(np, { strokes: strokes.filter((x) => x !== st), halves: halves.filter((h) => h.cell !== name) }); // 5e toucher : efface
+  return commit(np, { strokes: strokes.map((x) => (x === st ? { ...st, kind: STROKE_KINDS[k + 1], color: color ?? st.color } : x)), halves: halves.filter((h) => h.cell !== name) }); // le trait tourne : les moitiés suivaient l'ancien trait
+}
+
+
 
 /**
  * « Remplir » : proposition pré-remplie à partir des notes — chaque case notée d'une couleur est couverte par une gemme de

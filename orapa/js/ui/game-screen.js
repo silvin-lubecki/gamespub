@@ -2,7 +2,7 @@
 // ctx.onEnd(view) quand la partie est finie (la coquille affiche la fin et son bouton Rejouer).
 import { esc } from '../../common/ui/svg.js';
 import { colorLegendHtml, boardSvg, clientToBoard } from './board-svg.js';
-import { createNotepad, toggleSegment, toggleCell, hideMarker, undo, redo, clearNotes, markersOf, markersSvg, notesSvg, notepadBarHtml, segmentAt, cellAt, fillFromNotes, notesCount } from './notepad.js';
+import { createNotepad, toggleSegment, toggleCell, hideMarker, undo, redo, clearNotes, markersOf, markersSvg, notesSvg, notepadBarHtml, segmentAt, cellAt, fillFromNotes, notesCount, cellTap, sideAt } from './notepad.js';
 import { mountSetup, ERRORS as SETUP_ERRORS } from './setup-screen.js';
 import { createGemEditor, mountGemEditor } from './gem-editor.js';
 import { mulberry32, randomSeed } from '../../common/engine/rng.js';
@@ -22,6 +22,8 @@ const MODES = [['ray', 'Rayon'], ['cell', 'Case'], ['notes', 'Notes'], ['propose
 const TABS = [['deduce', 'Déductions'], ['mine', 'Ma mine']];
 const RANDOM_PROPOSAL_LABEL = 'Remplir';
 const RANDOM_PROPOSAL_TITLE = 'Pré-remplit la proposition à partir de vos notes (cases colorées et ✕) ; le reste est tiré au hasard.';
+const GESTURE_MAX_MS = 1500; // au-delà, un geste sans pointerup/cancel (cible détachée) est considéré terminé
+const CLICK_AFTER_POINTER_MS = 700; // clic de compatibilité qui suit un pointerup
 
 const nameOf = (view, seat) => view.names[seat] ?? `Joueur ${seat + 1}`;
 
@@ -45,8 +47,12 @@ export function mountGame(el, controller, ctx) {
   let notepads = new Map(); // bloc-notes par siège (§8.5) : jamais dans l'état du moteur
   const notesOf = (seat) => { if (!notepads.has(seat)) notepads.set(seat, createNotepad()); return notepads.get(seat); };
   const noteState = () => notesOf(view.you);
-  const notesUi = { tool: 'segment', color: 'rouge' }; // outil et couleur courants (communs aux sièges)
+  const notesUi = { tool: 'segment', color: 'rouge', picking: false }; // picking : une couleur vient d'être choisie → le toucher remplit une moitié (ORA-08)
+  const coarse = doc.defaultView?.matchMedia?.('(pointer: coarse)')?.matches ?? false; // téléphone : consigne et gestes du doigt // outil et couleur courants (communs aux sièges)
   let catchUpShown = false;
+  let gesture = null; // toucher en cours sur le plateau des déductions (ORA-08) : un render pendant le geste remplace l'élément touché et avale le clic sur tactile
+  let deferred = null; // vue reçue pendant un geste, à rendre à la fin de celui-ci
+  let notedAt = 0; // note posée au pointerup : le clic qui suit aussitôt ne doit pas la retirer
 
   const mineBoard = (v) => {
   const marks = markersSvg(markersOf(createNotepad(), v.raysOnMine));
@@ -75,7 +81,8 @@ export function mountGame(el, controller, ctx) {
     if (v.turn !== v.you && mode !== 'notes') return `<p class="ora-hint">${esc(nameOf(v, 1 - v.you))} réfléchit…</p>`;
     if (mode === 'ray') return '<p class="ora-hint">Touchez un point d’entrée (A–H, 1–18, I–R) pour tirer un rayon dans la mine adverse.</p>';
     if (mode === 'cell') return '<p class="ora-hint">Touchez une case pour demander « qu’y a-t-il là ? » (H-ORA-7).</p>';
-    if (mode === 'notes') return `<p class="ora-hint">${notesUi.tool === 'segment' ? 'Touchez un côté de grille ou une diagonale de case : il prend la couleur choisie ; un second toucher efface.' : 'Touchez une case : pastille de la couleur choisie, ou ✕ pour « vide » ; un second toucher efface.'} Toucher un numéro efface son marqueur. Clavier : Entrée sur une case note ${notesUi.tool === 'segment' ? 'sa diagonale ╲' : 'la case'}.</p>`;
+    if (mode === 'notes' && notesUi.tool === 'segment' && coarse) return '<p class="ora-hint">Touchez une case : trait ╲. Près d’une ligne de grille : côté. Retouchez la case : le trait tourne (—, ╱, │), puis efface. Touchez une couleur puis la case : une moitié se remplit, puis l’autre. Une boucle fermée d’une même couleur remplit son intérieur.</p>';
+    if (mode === 'notes') return `<p class="ora-hint">${notesUi.tool === 'segment' ? 'Touchez un côté de grille ou une diagonale de case : il prend la couleur choisie.' : 'Touchez une case : pastille de la couleur choisie, ou ✕ pour « vide ».'} Second toucher : efface. Touchez un numéro : efface son marqueur.</p>`;
     return '<p class="ora-hint">Disposez les cinq gemmes comme vous pensez que la mine adverse l’est, puis proposez.</p>';
   };
   const proposeBar = () => `<div class="ora-propose-actions"><button type="button" class="btn secondary" data-act="propose-random" title="${RANDOM_PROPOSAL_TITLE}">${RANDOM_PROPOSAL_LABEL}</button>`
@@ -97,7 +104,7 @@ export function mountGame(el, controller, ctx) {
   const playHtml = (v) => `<div class="ora-play${media?.matches ? ' is-wide' : ''}">${bannerHtml(v)}`
     + (media?.matches ? '' : `<div class="ora-tabs" role="tablist">${TABS.map(([t, label]) => `<button type="button" class="btn secondary ora-tab${tab === t ? ' is-on' : ''}" data-tab="${t}" role="tab" aria-selected="${tab === t}">${label}</button>`).join('')}</div>`)
     + `<section class="ora-zone ora-zone-deduce" data-zone="deduce"${tab === 'deduce' ? '' : ' hidden'}><h3>Mes déductions</h3>${modesHtml(v)}${hint(v)}`
-    + (mode === 'propose' && v.phase === 'play' ? '<div data-deduce-board></div><div class="ora-propose-slot" data-propose-bar></div>' : `<div data-deduce-board>${deduceBoard(v)}</div>${mode === 'notes' ? notepadBarHtml(notesOf(v.you), notesUi) : ''}`)
+    + (mode === 'propose' && v.phase === 'play' ? '<div data-deduce-board></div><div class="ora-propose-slot" data-propose-bar></div>' : `${mode === 'notes' ? `<div data-notepad-slot>${notepadBarHtml(notesOf(v.you), notesUi)}</div>` : ''}<div data-deduce-board>${deduceBoard(v)}</div>`) // téléphone : la barre du bloc-notes précède le plateau pour rester visible de celui-ci
     + `</section>`
     + `<details class="ora-journal" data-journal${journalOpen || media?.matches ? ' open' : ''}><summary>${journalSummary(v)}</summary>${logHtml(v)}</details>`
     + `<section class="ora-zone ora-zone-mine" data-zone="mine"${tab === 'mine' ? '' : ' hidden'}><h3>Ma mine</h3><div data-mine-board>${mineBoard(v)}</div></section>`
@@ -116,6 +123,7 @@ export function mountGame(el, controller, ctx) {
     setup?.dispose(); setup = null;
     editorDom?.dispose(); editorDom = null; editor = null;
     if (view.phase === 'over') {
+      deferred = null; gesture = null; // la fin s'affiche sans attendre un geste
       root.innerHTML = playHtml(view);
       if (!ended) { ended = true; ctx.onEnd(view); }
       return;
@@ -124,6 +132,7 @@ export function mountGame(el, controller, ctx) {
     if (!view.catchUp || view.turn !== view.you) catchUpShown = false;
     else if (!catchUpShown) { catchUpShown = true; mode = 'propose'; } // dernière chance : la proposition est l'action proposée d'office
     if (mode === 'propose' && view.turn !== view.you) mode = 'ray';
+    if (gesture && Date.now() - gesture.t < GESTURE_MAX_MS) { deferred = next; return; } // jamais de re-render sous le doigt
     root.innerHTML = playHtml(view);
     if (mode === 'propose') openEditor();
     const rays = root.querySelectorAll('[data-mine-board] .ora-ray');
@@ -162,24 +171,30 @@ export function mountGame(el, controller, ctx) {
     else if (act === 'note-redo') { notepads.set(view.you, redo(noteState())); render(controller.getView()); }
     else if (act === 'note-clear' && await ctx.confirm('Effacer toutes vos notes ?')) { notepads.set(view.you, clearNotes(noteState())); render(controller.getView()); } // « Tout effacer » demande confirmation
     else if (act === 'propose-send' && editor?.valid) send({ type: 'propose', gems: editor.all().map(({ id, o, x, y }) => ({ id, o, x, y })) }, PROPOSE_WARNING);
-    else if (e.target.closest?.('[data-tool]')) { notesUi.tool = e.target.closest('[data-tool]').dataset.tool; render(controller.getView()); }
-    else if (e.target.closest?.('[data-note-color]')) { const c = e.target.closest('[data-note-color]').dataset.noteColor; notesUi.color = c === 'none' ? null : c; render(controller.getView()); }
+    else if (e.target.closest?.('[data-tool]')) { notesUi.tool = e.target.closest('[data-tool]').dataset.tool; notesUi.picking = false; render(controller.getView()); }
+    else if (e.target.closest?.('[data-note-color]')) { const c = e.target.closest('[data-note-color]').dataset.noteColor; notesUi.color = c === 'none' ? null : c; notesUi.picking = true; render(controller.getView()); }
     else if (e.target.closest?.('[data-mark-from]') && mode === 'notes') { notepads.set(view.you, hideMarker(noteState(), e.target.closest('[data-mark-from]').dataset.markFrom)); render(controller.getView()); }
-    else if (mode === 'notes' && view?.phase === 'play') { if (note(e)) render(controller.getView()); }
+    else if (mode === 'notes' && view?.phase === 'play') {
+      if (Date.now() - notedAt < CLICK_AFTER_POINTER_MS) notedAt = 0; // déjà notée au pointerup (ORA-08)
+      else if (note(e)) render(controller.getView());
+    }
     else if (e.target.closest?.('[data-from]')) ask(e, (t) => ({ type: 'ray', from: t.dataset.from }));
     else if (e.target.closest?.('[data-cell]')) ask(e, (t) => ({ type: 'cell', cell: t.dataset.cell }));
   };
   /** Mode Notes : le toucher (coordonnées du plateau) → segment ou case. Renvoie `true` si une note a changé. */
   const note = (e) => {
     const svg = e.target.closest?.('[data-zone="deduce"] .ora-board-svg');
-    if (!svg || e.detail === 0 || typeof e.clientX !== 'number') return false; // clic clavier : passage par onKeyDown
+    if (!svg || typeof e.clientX !== 'number' || typeof e.clientY !== 'number') return false;
+    if (e.detail === 0 && !e.clientX && !e.clientY) return false; // clic clavier (sans coordonnées) : passage par onKeyDown ; un toucher a toujours des coordonnées
     const rect = svg.getBoundingClientRect?.();
     if (!rect) return false;
     const p = clientToBoard(e.clientX, e.clientY, rect);
     const np = noteState();
-    const seg = notesUi.tool === 'segment' ? segmentAt(p) : null;
-    if (notesUi.tool === 'segment' && !seg) return false;
-    const next = seg ? toggleSegment(np, seg, notesUi.color) : toggleCell(np, cellAt(p), notesUi.color);
+    // Doigt, outil Segments (ORA-08) : trait de case qui tourne, moitiés, boucles fermées remplies ; souris et clavier : côtés et diagonales comme avant
+    const side = notesUi.tool === 'segment' && e.pointerType === 'touch' ? sideAt(p) : null; // près d'une ligne de grille : côté (boucles) ; sinon : trait de case
+    const next = side ? toggleSegment(np, side, notesUi.color)
+      : notesUi.tool === 'segment' && e.pointerType === 'touch' ? cellTap(np, cellAt(p), notesUi.color, notesUi)
+      : notesUi.tool === 'segment' ? (segmentAt(p) ? toggleSegment(np, segmentAt(p), notesUi.color) : np) : toggleCell(np, cellAt(p), notesUi.color);
     if (!next || next === np) return false;
     notepads.set(view.you, next);
     return true;
@@ -191,6 +206,18 @@ export function mountGame(el, controller, ctx) {
     const next = diagonal ? toggleSegment(np, { x1: x, y1: y, x2: x + 2, y2: y + 2 }, notesUi.color) : toggleCell(np, cell, notesUi.color);
     if (next === np) return;
     notepads.set(view.you, next); render(controller.getView());
+  };
+  /** ORA-08 : sur tactile, le clic peut être avalé (re-render sous le doigt, léger glissement) : la note est posée au pointerup, qui marque la fin d'un toucher sans défilement. */
+  const deduceBoardOf = (e) => (mode === 'notes' && view?.phase === 'play' ? e.target.closest?.('[data-zone="deduce"] .ora-board-svg') : null);
+  const onPointerDown = (e) => { if ((e.button ?? 0) === 0 && deduceBoardOf(e)) gesture = { t: Date.now() }; };
+  const onPointerEnd = (e) => {
+    if (!gesture) return;
+    gesture = null;
+    const placed = e.type === 'pointerup' && deduceBoardOf(e) && !e.target.closest('[data-mark-from]') && note(e); // un marqueur reste un bouton (clic)
+    notedAt = placed ? Date.now() : 0;
+    const next = deferred;
+    deferred = null;
+    if (placed || next) render(next ?? controller.getView());
   };
   const onKeyDown = (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -207,13 +234,16 @@ export function mountGame(el, controller, ctx) {
   const onToggle = (e) => { if (e.target.closest?.('[data-journal]')) journalOpen = e.target.open; };
   const onMedia = () => { if (view?.phase && view.phase !== 'setup') render(controller.getView()); };
   root.addEventListener('click', onClick);
+  root.addEventListener('pointerdown', onPointerDown);
+  root.addEventListener('pointerup', onPointerEnd);
+  root.addEventListener('pointercancel', onPointerEnd);
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('toggle', onToggle);
   media?.addEventListener?.('change', onMedia);
   const off = controller.onChange((v) => render(v));
   render(controller.getView());
   return {
-    dispose() { off(); setup?.dispose(); editorDom?.dispose(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKeyDown); root.removeEventListener('toggle', onToggle); media?.removeEventListener?.('change', onMedia); root.remove(); },
+    dispose() { off(); setup?.dispose(); editorDom?.dispose(); root.removeEventListener('click', onClick); root.removeEventListener('pointerdown', onPointerDown); root.removeEventListener('pointerup', onPointerEnd); root.removeEventListener('pointercancel', onPointerEnd); root.removeEventListener('keydown', onKeyDown); root.removeEventListener('toggle', onToggle); media?.removeEventListener?.('change', onMedia); root.remove(); },
   };
 }
 
