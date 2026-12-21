@@ -6,7 +6,7 @@ import { mountGame, renderEnd, rulesHtml } from './ui/game-screen.js';
 export const game = {
   id: 'orapa',
   title: 'Orapa Mine',
-  protocolVersion: 1,
+  protocolVersion: 2, // ORA-10 : action `abandon` et fin `abandon` (un ancien cache est refusé : « version »)
   seats: { min: 2, max: 2, counts: [2], default: 2, hotseat: 2 },
   levels: [{ id: 'facile', label: 'Facile' }],
   defaultLevel: 'facile',

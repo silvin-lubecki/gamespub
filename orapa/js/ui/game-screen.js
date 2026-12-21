@@ -6,7 +6,7 @@ import { createNotepad, toggleSegment, toggleCell, hideMarker, undo, redo, clear
 import { mountSetup, ERRORS as SETUP_ERRORS } from './setup-screen.js';
 import { createGemEditor, mountGemEditor } from './gem-editor.js';
 import { mulberry32, randomSeed } from '../../common/engine/rng.js';
-import { asMask, bannerHtml, logHtml, journalSummary, endHtml, PROPOSE_WARNING, CATCHUP_WARNING, WIDE_QUERY } from './play-logic.js';
+import { asMask, bannerHtml, logHtml, journalSummary, endHtml, PROPOSE_WARNING, CATCHUP_WARNING, ABANDON_WARNING, WIDE_QUERY } from './play-logic.js';
 
 /** Messages de refus du moteur (codes de DESIGN.md §4.2) ; `offline` vient du réseau. */
 export const ERRORS = Object.freeze({
@@ -102,6 +102,7 @@ export function mountGame(el, controller, ctx) {
   };
 
   const playHtml = (v) => `<div class="ora-play${media?.matches ? ' is-wide' : ''}">${bannerHtml(v)}`
+    + (v.phase === 'play' ? '<p class="ora-abandon"><button type="button" class="btn secondary" data-act="abandon">Voir la solution</button></p>' : '') // ORA-10 : abandon, même hors de son tour
     + (media?.matches ? '' : `<div class="ora-tabs" role="tablist">${TABS.map(([t, label]) => `<button type="button" class="btn secondary ora-tab${tab === t ? ' is-on' : ''}" data-tab="${t}" role="tab" aria-selected="${tab === t}">${label}</button>`).join('')}</div>`)
     + `<section class="ora-zone ora-zone-deduce" data-zone="deduce"${tab === 'deduce' ? '' : ' hidden'}><h3>Mes déductions</h3>${modesHtml(v)}${hint(v)}`
     + (mode === 'propose' && v.phase === 'play' ? '<div data-deduce-board></div><div class="ora-propose-slot" data-propose-bar></div>' : `${mode === 'notes' ? `<div data-notepad-slot>${notepadBarHtml(notesOf(v.you), notesUi)}</div>` : ''}<div data-deduce-board>${deduceBoard(v)}</div>`) // téléphone : la barre du bloc-notes précède le plateau pour rester visible de celui-ci
@@ -160,6 +161,7 @@ export function mountGame(el, controller, ctx) {
     if (tabBtn) { tab = tabBtn; render(controller.getView()); }
     else if (modeBtn && !e.target.closest('[data-mode]').disabled) { mode = modeBtn; render(controller.getView()); }
     else if (act === 'quit') ctx.onQuit();
+    else if (act === 'abandon' && view?.phase === 'play' && await ctx.confirm(ABANDON_WARNING)) send({ type: 'abandon' }); // ORA-10 : confirmation tactile, puis abandon
     else if (act === 'propose-cancel') { mode = 'ray'; render(controller.getView()); }
     else if (act === 'propose-random' && editor) { // « Remplir » : d'après les notes, sinon tirage au hasard (ORA-06)
       const rng = mulberry32(randomSeed());
@@ -247,14 +249,27 @@ export function mountGame(el, controller, ctx) {
   const off = controller.onChange((v) => render(v));
   render(controller.getView());
   return {
+    /** ORA-10 : mes notes, transmises à l'écran de fin par la coquille avant le démontage (elles ne vivent que dans cette clôture). */
+    endData: () => (view?.phase === 'over' ? { notes: notepads.get(view.you) ?? createNotepad() } : {}), // sans notes ouvertes : bloc-notes vide (les numéros de rayons se comparent quand même)
     dispose() { off(); setup?.dispose(); editorDom?.dispose(); root.removeEventListener('click', onClick); root.removeEventListener('pointerdown', onPointerDown); root.removeEventListener('pointerup', onPointerEnd); root.removeEventListener('pointercancel', onPointerEnd); root.removeEventListener('keydown', onKeyDown); root.removeEventListener('toggle', onToggle); media?.removeEventListener?.('change', onMedia); root.remove(); },
   };
 }
 
-/** Fin (DESIGN.md §8.6) : les deux mines révélées, la proposition gagnante encadrée, vainqueur et cause. */
-export const renderEnd = (view) => endHtml(view, (seat) => boardSvg({ gems: seat === view.you ? view.mine ?? [] : view.opponent ?? [], label: seat === view.you ? 'Votre mine' : 'Mine adverse' }));
+/** Fin (DESIGN.md §8.6) : les deux mines révélées, la proposition gagnante encadrée, vainqueur et cause ; ORA-10 : avec mes notes
+ * (`endData` du montage, 3ᵉ argument), « Mes déductions » face à « La solution », mêmes numéros de rayons des deux côtés. */
+export const renderEnd = (view, _ctx = null, data = null) => {
+  const board = (seat) => boardSvg({ gems: seat === view.you ? view.mine ?? [] : view.opponent ?? [], label: seat === view.you ? 'Votre mine' : 'Mine adverse' });
+  const notes = data?.notes;
+  if (!notes) return endHtml(view, board); // sans notes (fin directe, ou notes jamais ouvertes) : les deux mines seules
+  const asked = view.log.filter((e) => e.by === view.you && 'from' in e);
+  const withMarks = (gems, label, np) => {
+    const marks = markersSvg(markersOf(np, asked));
+    return boardSvg({ gems, label, extraSvg: marks.under + notesSvg(np), topSvg: marks.top });
+  };
+  return endHtml(view, board, { notes: withMarks([], 'Mes déductions', notes), solution: withMarks(view.opponent ?? [], 'La solution', createNotepad()) });
+};
 
-/** Règles à l'écran : reprennent §2 et citent les hypothèses H-ORA-1 à 9 (DESIGN.md §8.6). */
+/** Règles à l'écran : reprennent §2 (abandon ORA-10 inclus) et citent les hypothèses H-ORA-1 à 9 (DESIGN.md §8.6). */
 export const rulesHtml = () => `<h2>Règles</h2>
 <p>Deux prospecteurs. Chacun dispose ses <b>cinq gemmes</b> dans sa mine (plateau de 8 colonnes × 10 rangées), puis, à tour de rôle,
 interroge la <b>mine adverse</b> sans jamais la voir : la couleur des rayons et le journal des questions sont ses seuls indices.</p>
@@ -274,6 +289,8 @@ interroge la <b>mine adverse</b> sans jamais la voir : la couleur des rayons et 
     (<b>H-ORA-7</b>). Le journal des questions et réponses reste visible des deux joueurs (<b>H-ORA-9</b>).</li>
   <li><b>Une proposition</b> de la mine adverse : juste et vous gagnez, fausse et vous perdez. Si le joueur qui a commencé propose juste, son adversaire
     dispose d’un dernier tour : proposition juste → égalité, fausse ou simple question → victoire du premier joueur (<b>H-ORA-8</b>).</li>
+  <li><b>Abandonner</b> (« Voir la solution », même hors de son tour) : la partie est perdue ; les deux mines sont révélées et vos notes restent
+    affichées à côté de la solution pour comparer.</li>
 </ul>
 <h3>Les 16 couleurs de rayon</h3>
 ${colorLegendHtml()}

@@ -46,22 +46,26 @@ export function orderLog(view) {
   return [...out, ...props.map((p, i) => ({ n: n + i, by: p.by, kind: 'propose', correct: p.correct }))];
 }
 
+/** Fin par abandon (ORA-10) : une dernière ligne au journal, après les questions et propositions. */
+export const abandonLine = (view) => (view.over?.reason === 'abandon' ? [{ n: orderLog(view).length + 1, by: 1 - view.winner, kind: 'abandon' }] : []);
+
 /** Une ligne du journal : « Tour 5 — vous : rayon n° 3 depuis 15 → sorti en 8, violet clair » (n° = marqueur, §8.5). */
 export function logLine(e, view) {
   const who = actor(view, e.by);
   if (e.kind === 'ray') return `Tour ${e.n} — ${who} : rayon n° ${e.q} depuis ${e.from} → sorti en ${e.exit}, ${esc(colorLabel(asMask(e.color)))}`;
+  if (e.kind === 'abandon') return who === 'vous' ? `Tour ${e.n} — vous avez abandonné : la mine adverse est révélée.` : `Tour ${e.n} — ${who} a abandonné : la mine adverse est révélée.`;
   if (e.kind === 'cell') return `Tour ${e.n} — ${who} : qu’y a-t-il en ${e.cell} ? → ${cellAnswer(e.color)}`;
   return `Tour ${e.n} — ${who} : proposition ${e.correct ? 'juste' : 'fausse'}`;
 }
 
 /** Liste du journal ; la ligne la plus récente est en bas (déploiement : dernier coup visible). */
 export function logHtml(view) {
-  const log = orderLog(view);
+  const log = [...orderLog(view), ...abandonLine(view)];
   if (!log.length) return '<p class="ora-hint ora-journal-empty">Aucune question pour l’instant. Un rayon ou une case, et la réponse s’inscrit ici.</p>';
   return `<ol class="ora-log">${log.map((e) => `<li${e.n === log.length ? ' data-last' : ''}>${logLine(e, view)}</li>`).join('')}</ol>`;
 }
 
-export const journalSummary = (view) => `Journal (${view.log.length})`;
+export const journalSummary = (view) => `Journal (${orderLog(view).length + abandonLine(view).length})`;
 
 /** Bandeau : tour, à qui le tour, pastille « dernière chance » (H-ORA-8). */
 export function bannerHtml(view) {
@@ -81,6 +85,7 @@ export function endCause(view) {
     case 'proposal': return view.winner === view.you ? 'Vous avez trouvé la mine adverse.' : `${n(view.winner)} a trouvé votre mine.`;
     case 'wrong-proposal': return `Proposition fausse ${loser === view.you ? 'de vous' : `de ${n(loser)}`} : une proposition fausse fait perdre.`;
     case 'catch-up-question': return `${loser === view.you ? 'Vous avez posé' : `${n(loser)} a posé`} une question pendant le tour de rattrapage (H-ORA-8).`;
+    case 'abandon': return loser === view.you ? 'Vous avez abandonné : la partie est perdue et la mine adverse est révélée.' : `${n(loser)} a abandonné : vous gagnez, les deux mines sont révélées.`;
     case 'draw': return 'Vous avez trouvé la mine adverse tous les deux : le tour de rattrapage a été converti.';
     default: return '';
   }
@@ -91,14 +96,19 @@ export function endTitle(view) {
   return view.winner === view.you ? 'Victoire !' : 'Défaite';
 }
 
-/** Les deux mines révélées, la proposition gagnante encadrée ; `board(id, gems, found)` rend un plateau. */
-export function endHtml(view, board) {
+/** Les deux mines révélées, la proposition gagnante encadrée ; `board(id)` rend un plateau. `compare` (ORA-10) : mes notes à côté de la solution. */
+export function endHtml(view, board, compare = null) {
   const found = (seat) => view.over?.reason === 'draw' || (view.over?.reason === 'proposal' && seat === 1 - view.winner);
   const side = (seat, title) => `<figure class="ora-end-board${found(seat) ? ' is-found' : ''}" data-end-board="${seat}"><figcaption>${title}${found(seat) ? ' — trouvée' : ''}</figcaption>${board(seat)}</figure>`;
   return `<div class="ora-end"><h2>${endTitle(view)}</h2><p class="ora-end-cause">${esc(endCause(view))}</p>`
-    + `<div class="ora-end-boards">${side(view.you, 'Votre mine')}${side(1 - view.you, `Mine de ${esc(view.names[1 - view.you] ?? 'l’adversaire')}`)}</div></div>`;
+    + `<div class="ora-end-boards">${side(view.you, 'Votre mine')}${side(1 - view.you, `Mine de ${esc(view.names[1 - view.you] ?? 'l’adversaire')}`)}</div>`
+    + (compare ? `<div class="ora-end-compare" data-end-compare><h3>Mes déductions face à la solution</h3><div class="ora-end-boards">`
+      + `<figure class="ora-end-board" data-end-board="notes"><figcaption>Mes déductions</figcaption>${compare.notes}</figure>`
+      + `<figure class="ora-end-board" data-end-board="solution"><figcaption>La solution — mine de ${esc(view.names[1 - view.you] ?? 'l’adversaire')}</figcaption>${compare.solution}</figure></div></div>` : '')
+    + '</div>';
 }
 
 /** Texte de la proposition en cours (éditeur de la mine adverse). */
 export const PROPOSE_WARNING = 'Une proposition fausse fait perdre la partie. Proposer cette mine ?';
+export const ABANDON_WARNING = 'Abandonner ? La partie est perdue et la mine adverse est révélée.';
 export const CATCHUP_WARNING = (name) => `Dernière chance : une question au lieu d’une proposition fait gagner ${name}. Poser quand même la question ?`;
