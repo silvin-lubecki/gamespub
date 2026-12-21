@@ -3,7 +3,7 @@
 // sur un conteneur et ne fait que re-rendre des chaînes SVG. La légalité est immédiate : `checkPartial` sur les gemmes
 // posées + le fantôme, gemme cachée (H-ORA-5), puis `validatePlacement` complet quand les cinq sont posées.
 import { esc } from '../../common/ui/svg.js';
-import { GEM_IDS } from '../engine/gems.js';
+import { GEM_IDS, SHAPES } from '../engine/gems.js';
 import { checkPartial, hiddenGem, validatePlacement, randomPlacement } from '../engine/placement.js';
 import { WIDTH, HEIGHT } from '../engine/coords.js';
 import { LIFT, GEM_LABELS, anchorAt, shifted, turned, clientToBoard, boardSvg, gemMiniSvg } from './board-svg.js';
@@ -157,7 +157,7 @@ export function mountGemEditor(host, model, { onChange = () => {}, doc = host.ow
   live.className = 'sr-only';
   live.setAttribute('role', 'status');
   host.append(live);
-  let drag = null; // { moved, startX, startY, lift }
+  let drag = null; // { moved, startX, startY, offset } ; `offset` : écart doigt ↔ centre du fantôme (demi-unités)
   let focusKey = null;
 
   const render = () => {
@@ -194,8 +194,13 @@ export function mountGemEditor(host, model, { onChange = () => {}, doc = host.ow
     e.preventDefault();
     const fromBar = Boolean(e.target.closest('.ora-bar'));
     const p = boardPoint(e);
-    model.grab(id, [p[0], p[1] - (fromBar || onBoard ? LIFT : 0)]);
-    drag = { moved: false, startX: e.clientX, startY: e.clientY };
+    // ORA-09 : une gemme posée ne saute pas — le fantôme garde sa place et l'écart doigt ↔ centre est conservé pendant le
+    // glisser ; depuis la barre, elle est seulement soulevée du doigt (LIFT).
+    const held = fromBar ? null : model.placed.find((g) => g.id === id) ?? null;
+    const s = held ? SHAPES[held.id].orients[held.o] : null;
+    const offset = s ? [held.x + s.w / 2 - p[0], held.y + s.h / 2 - p[1]] : [0, -LIFT];
+    model.grab(id, [p[0] + offset[0], p[1] + offset[1]]);
+    drag = { moved: false, startX: e.clientX, startY: e.clientY, offset };
     focusKey = `gem-${id}`;
     root.setPointerCapture?.(e.pointerId);
     done();
@@ -203,7 +208,7 @@ export function mountGemEditor(host, model, { onChange = () => {}, doc = host.ow
   const onPointerMove = (e) => {
     if (!drag) return;
     if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) drag.moved = true;
-    if (drag.moved) { const p = boardPoint(e); model.moveTo([p[0], p[1] - LIFT]); done(); }
+    if (drag.moved) { const p = boardPoint(e); model.moveTo([p[0] + drag.offset[0], p[1] + drag.offset[1]]); done(); }
   };
   const onPointerUp = (e) => {
     if (!drag) return;

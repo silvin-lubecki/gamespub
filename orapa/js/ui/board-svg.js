@@ -127,7 +127,7 @@ export function raySvg(ray) {
 /**
  * Le plateau complet : `gems` (posées), `rays` (`{ from, exit, color, path }`), `ghost` + `error` (éditeur : fantôme et
  * gemme en cause `{ code, gem }`), `marks` (`{ ok: Gem[], bad: Gem[] }` → contours), `pickEntries`/`pickCells` (cibles
- * cliquables, ORA-05), `extraSvg` (SVG brut inséré sous les étiquettes et les cibles : notes, anneaux des marqueurs de question),
+ * cliquables, ORA-05), `extraSvg` (SVG brut au-dessus de la grille et des gemmes : notes, anneaux des marqueurs de question),
  * `topSvg` (SVG brut au-dessus de tout : numéros des marqueurs, ORA-06), `label` (nom accessible).
  */
 export function boardSvg({ gems = [], rays = [], ghost = null, error = null, marks = null, pickEntries = false, pickCells = false, extraSvg = '', topSvg = '', label = 'Plateau' } = {}) {
@@ -137,10 +137,11 @@ export function boardSvg({ gems = [], rays = [], ghost = null, error = null, mar
   const stateOf = (g) => (culprits.has(g) ? 'bad' : oks.has(g) ? 'ok' : null);
   const defs = '<defs><marker id="ora-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
     + `<path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>`;
-  const body = extraSvg + gridSvg({ pickEntries, pickCells })
+  // ORA-09 : les notes passent au-dessus de la grille (fond opaque `.ora-board-bg`) et des gemmes, sinon elles sont recouvertes.
+  const body = gridSvg({ pickEntries, pickCells })
     + `<g class="ora-rays">${rays.map(raySvg).join('')}</g>`
     + `<g class="ora-gems">${gems.map((g) => gemSvg(g, stateOf(g))).join('')}`
-    + (ghost ? gemSvg(ghost, error ? 'ghost-bad' : 'ghost-ok') : '') + '</g>' + topSvg;
+    + (ghost ? gemSvg(ghost, error ? 'ghost-bad' : 'ghost-ok') : '') + '</g>' + extraSvg + topSvg;
   return svg({ w: VIEW_W, h: VIEW_H, class: 'ora-board-svg', role: 'img', 'aria-label': label }, defs + body);
 }
 
