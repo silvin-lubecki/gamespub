@@ -103,7 +103,7 @@
 .ora-play.is-wide { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(13rem, 2fr); gap: 0.8rem; align-items: start; }
 .ora-play.is-wide .ora-banner { grid-column: 1 / -1; }
 .ora-play.is-wide .ora-journal { align-self: stretch; }
-.ora-play.is-wide .ora-log { max-height: 80vh; }
+.ora-play.is-wide .ora-log { max-height: none; } /* ORA-09 : hauteur auto, le journal replié laisse la place au plateau */
 .ora-play.is-wide .ora-editor-root { touch-action: pan-y; }
 
 /* Fin (ORA-05) */

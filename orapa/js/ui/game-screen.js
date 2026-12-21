@@ -106,7 +106,7 @@ export function mountGame(el, controller, ctx) {
     + `<section class="ora-zone ora-zone-deduce" data-zone="deduce"${tab === 'deduce' ? '' : ' hidden'}><h3>Mes déductions</h3>${modesHtml(v)}${hint(v)}`
     + (mode === 'propose' && v.phase === 'play' ? '<div data-deduce-board></div><div class="ora-propose-slot" data-propose-bar></div>' : `${mode === 'notes' ? `<div data-notepad-slot>${notepadBarHtml(notesOf(v.you), notesUi)}</div>` : ''}<div data-deduce-board>${deduceBoard(v)}</div>`) // téléphone : la barre du bloc-notes précède le plateau pour rester visible de celui-ci
     + `</section>`
-    + `<details class="ora-journal" data-journal${journalOpen || media?.matches ? ' open' : ''}><summary>${journalSummary(v)}</summary>${logHtml(v)}</details>`
+    + `<details class="ora-journal" data-journal${journalOpen ? ' open' : ''}><summary>${journalSummary(v)}</summary>${logHtml(v)}</details>`
     + `<section class="ora-zone ora-zone-mine" data-zone="mine"${tab === 'mine' ? '' : ' hidden'}><h3>Ma mine</h3><div data-mine-board>${mineBoard(v)}</div></section>`
     + '</div>'
     + '<p><button type="button" class="btn secondary" data-act="quit">Quitter</button></p>';
@@ -232,7 +232,10 @@ export function mountGame(el, controller, ctx) {
     ask(e, (x) => (x.dataset.from ? { type: 'ray', from: x.dataset.from } : { type: 'cell', cell: x.dataset.cell }));
   };
   const onToggle = (e) => { if (e.target.closest?.('[data-journal]')) journalOpen = e.target.open; };
-  const onMedia = () => { if (view?.phase && view.phase !== 'setup') render(controller.getView()); };
+  const onMedia = () => { // ORA-09 : pliable qui s'ouvre, rotation, redimensionnement → la disposition est réévaluée
+    root.className = media?.matches ? 'orapa orapa-wide' : 'orapa';
+    if (view?.phase && view.phase !== 'setup') render(controller.getView());
+  };
   root.addEventListener('click', onClick);
   root.addEventListener('pointerdown', onPointerDown);
   root.addEventListener('pointerup', onPointerEnd);
@@ -240,6 +243,7 @@ export function mountGame(el, controller, ctx) {
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('toggle', onToggle);
   media?.addEventListener?.('change', onMedia);
+  doc.defaultView?.addEventListener?.('resize', onMedia);
   const off = controller.onChange((v) => render(v));
   render(controller.getView());
   return {
