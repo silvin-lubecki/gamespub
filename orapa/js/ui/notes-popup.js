@@ -58,12 +58,37 @@ export function maskSvg(mask, color, { size = 48, cls = '' } = {}) {
     el('rect', { x: 1, y: 1, width: size - 2, height: size - 2, class: 'ora-mask-cell' }) + strokes);
 }
 
+/** Tracé d'un trait dans un carré de côté `size` (même orientation que `strokeSegment` de l\'engine : haut, droite, bas, gauche, \\ puis /). */
+export const strokeD = (k, size) => {
+  const d = { t: `M0 0 L${size} 0`, r: `M${size} 0 L${size} ${size}`, b: `M0 ${size} L${size} ${size}`, l: `M0 0 L0 ${size}`, d1: `M0 0 L${size} ${size}`, d2: `M${size} 0 L0 ${size}` };
+  return d[k] ?? '';
+};
+
+/**
+ * Zone de touche de chaque trait dans le carré `[0, size]²` : un polygone, découpage exact « au plus près » (les points plus
+ * proches d'un trait que de tout autre), sans chevauchement. Les bandes de largeur fixe se recouvraient aux coins : une touche
+ * sur la fin d'un côté (bord périphérique de la case, Android) tombait sur une diagonale dessinée après lui.
+ */
+const f = (n) => String(Math.round(n * 100) / 100);
+export function hitPolygons(size) {
+  const k = size * (Math.SQRT2 - 1) / 2, h = size / 2;
+  return {
+    t: [[[0, 0], [size, 0], [h, k]]],
+    r: [[[size, 0], [size, size], [size - k, h]]],
+    b: [[[0, size], [size, size], [h, size - k]]],
+    l: [[[0, 0], [0, size], [k, h]]],
+    // les diagonales s'arrêtent l'une sur l'autre : deux lobes qui ne se rejoignent qu'au centre
+    d1: [[[0, 0], [h, k], [h, h], [k, h]], [[h, h], [size - k, h], [size, size], [h, size - k]]],
+    d2: [[[size, 0], [h, k], [h, h], [size - k, h]], [[h, h], [k, h], [0, size], [h, size - k]]],
+  };
+}
+const polyD = (rings) => rings.map((pts) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')} Z`).join('');
 /** La grande case de la popup : 6 boutons-traits (cibles larges), `aria-pressed` selon le brouillon. */
 export function bigCellHtml(mask, color, { readonly = false } = {}) {
   const size = 180, h = size / 2;
-  const d = { t: `M0 0 L${size} 0`, r: `M${size} 0 L${size} ${size}`, b: `M0 ${size} L${size} ${size}`, l: `M0 0 L0 ${size}`, d1: `M0 0 L${size} ${size}`, d2: `M${size} 0 L0 ${size}` };
+  const hit = hitPolygons(size);
   // `aria-pressed` en clair : `el()` sérialise les booléens nus.
-  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${STROKE_LABELS[k]}"><path d="${d[k]}" class="ora-bit-hit"></path><path d="${d[k]}" class="ora-bit-stroke"></path></g>`;
+  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${STROKE_LABELS[k]}"><path d="${polyD(hit[k])}" class="ora-bit-hit"></path><path d="${strokeD(k, size)}" class="ora-bit-stroke"></path></g>`;
   return `<svg viewBox="-20 -20 ${size + 40} ${size + 40}" class="ora-big-cell${readonly ? ' is-locked' : ''}" style="--note:${NOTE_HEX[color] ?? '#000'}" role="group" aria-label="Traits notés sur la case"><rect x="0" y="0" width="${size}" height="${size}" class="ora-bit-cell"></rect>${STROKES.map(btn).join('')}<circle cx="${h}" cy="${h}" r="4" class="ora-bit-dot" aria-hidden="true"></circle></svg>`;
 }
 

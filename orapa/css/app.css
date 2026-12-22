@@ -40,9 +40,14 @@
 .ora-check { position: absolute; right: -0.4rem; bottom: -0.4rem; min-width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--ora-ink); color: #fff; font-size: 1rem; font-weight: 700; line-height: 1.4rem; text-align: center; pointer-events: none; }
 
 /* Fin (ORA-05, ORA-13) */
-.ora-end-boards { display: grid; grid-template-columns: 1fr; gap: 0.8rem; margin: 0.8rem 0; text-align: center; }
-.ora-end-board figcaption { font-weight: 600; margin-bottom: 0.2rem; }
-@media (min-width: 700px) { .ora-end-boards { grid-template-columns: 1fr 1fr; } }
+.ora-end-boards { margin: 0.8rem 0; text-align: center; }
+.ora-end-board { margin: 0; }
+.ora-end-board .ora-board-svg { max-width: 30rem; }
+/* Un seul plateau de fin : la solution en traits pleins (gemmes), les déductions du joueur en pointillés */
+.ora-end .ora-solo-note, .ora-end .ora-solo-note-casing { stroke-dasharray: 6 7; }
+.ora-end-legend { margin: 0.6rem 0 0; }
+.ora-end-legend .ora-end-solution { stroke: var(--ora-ink, #4a4038); stroke-width: 4; stroke-linecap: round; }
+.ora-end-legend .ora-end-player { stroke: var(--ora-ink, #4a4038); stroke-width: 4; stroke-dasharray: 3 5; stroke-linecap: round; }
 
 /* Écran solo v2 (ORA-13) : un plateau, palette, popup de notes ; téléphone d'abord, deux colonnes à partir de 700 px */
 .ora-solo-root { max-width: 30rem; }
@@ -79,7 +84,7 @@
 .ora-big-cell { width: min(15rem, 70vw); height: auto; touch-action: manipulation; }
 .ora-bit-cell { fill: #fbf7ee; stroke: #d9d2c3; stroke-width: 1; }
 .ora-bit { cursor: pointer; outline: none; }
-.ora-bit-hit { stroke: transparent; stroke-width: 44; fill: none; } /* cible large (≥ 44 px) */
+.ora-bit-hit { fill: transparent; stroke: none; } /* zone de touche : polygone « au plus près » (notes-popup.js), sans chevauchement entre traits */
 .ora-bit-stroke { stroke: var(--note); stroke-width: 9; stroke-linecap: round; fill: none; stroke-opacity: 0.18; }
 .ora-bit[aria-pressed="true"] .ora-bit-stroke { stroke-opacity: 1; }
 .ora-bit:focus-visible .ora-bit-stroke { stroke: var(--accent); stroke-opacity: 1; }

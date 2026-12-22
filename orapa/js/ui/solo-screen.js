@@ -1,7 +1,8 @@
 // ORA-13 : écran du jeu solo v2 (DESIGN.md §10.2–10.5). Le descripteur `game` vit dans js/game.js (ORA-14).
 // Un seul plateau : les cases notées montrent les traits des couleurs, les entrées et sorties des rayons portent la teinte de
-// la réponse et le numéro de la question, le journal est toujours visible. Toucher une case ouvre la popup de notes
-// (notes-popup.js) ; une entrée pose un rayon (gratuit). Les questions ne sont pas des coups (H-ORA-11) : un coup = une note
+// la réponse et le numéro du laser envoyé, le journal est toujours visible. Toucher une case ouvre la popup de notes
+// (notes-popup.js) ; une entrée pose un rayon (gratuit). Historique (ORA-14) : la popup pousse une entrée (`ctx.pushState`), ses
+// boutons de fermeture la consomment (`ctx.back`), `popstate` la rouvre ou la ferme (`openPanel` / `closePanel`). Les lasers envoyés ne sont pas des coups (H-ORA-11) : un coup = une note
 // validée qui change (H-ORA-12). Le mode facile remplit les couleurs verrouillées (H-ORA-13, `lockedGems` de la vue moteur).
 import { engine, parseAction } from '../engine/solo.js';
 
@@ -37,7 +38,7 @@ export function notesSvg(notes) {
 }
 
 /** Entrée et sortie de chaque rayon : teinte de la réponse, styles distincts (entrée au contour noir plein, sortie au contour
- * noir en pointillés) et numéro de la question en petit, à côté du disque (DESIGN.md §10.2). Numéro = ordre du journal. */
+ * noir en pointillés) et numéro du laser en petit, à côté du disque (DESIGN.md §10.2). Numéro = ordre du journal. */
 export function markersSvg(rays) {
   /** Petit numéro dans la marge, à côté du disque : à droite (haut et bas), en dessous (gauche et droite). */
   const num = (from, r, n) => {
@@ -55,15 +56,18 @@ export function markersSvg(rays) {
   return `<g class="ora-solo-marks" aria-hidden="true">${rays.map((r, i) => disc(r.from, 16, 'is-entry', r.color, i + 1) + (r.exit ? disc(r.exit, 14, 'is-exit', r.color, i + 1) : '')).join('')}</g>`;
 }
 
-/** Journal (DESIGN.md §10.2) : les rayons dans l'ordre du moteur, toujours visible (pas de pliage) ; numéro = marqueur du plateau. */
+/** « n lasers envoyés » (compteur `questions` du moteur : rayons et questions de case). */
+export const lasersSent = (n) => `${n} laser${n > 1 ? 's' : ''} envoyé${n > 1 ? 's' : ''}`;
+
+/** Journal (DESIGN.md §10.2) : les lasers envoyés dans l'ordre du moteur, toujours visible (pas de pliage) ; numéro = marqueur du plateau. */
 export function journalHtml(view) {
   const rays = view.log.filter((e) => e.type === 'ray');
-  const lines = rays.map((e, i) => `<li${i === rays.length - 1 ? ' data-last' : ''}>${i + 1}. Rayon depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
-  return `<section class="ora-journal" data-journal aria-label="Journal"><h3 class="ora-journal-title">Journal (${rays.length})</h3>${lines.length ? `<ol class="ora-log">${lines.join('')}</ol>` : '<p class="ora-journal-empty">Aucune question pour l’instant.</p>'}</section>`;
+  const lines = rays.map((e, i) => `<li${i === rays.length - 1 ? ' data-last' : ''}>Laser ${i + 1} depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
+  return `<section class="ora-journal" data-journal aria-label="Lasers envoyés"><h3 class="ora-journal-title">Lasers envoyés (${rays.length})</h3>${lines.length ? `<ol class="ora-log">${lines.join('')}</ol>` : '<p class="ora-journal-empty">Aucun laser envoyé pour l’instant.</p>'}</section>`;
 }
 
-/** Bandeau : mode et nombre de questions (les coups restent lisibles via `data-moves`, affichés à la fin). */
-export const bannerHtml = (view) => `<p class="ora-banner ora-solo-banner">Mode <b>${esc(MODE_LABELS[view.mode] ?? view.mode)}</b> · Questions <b data-questions>${view.questions}</b></p>`;
+/** Bandeau : mode et nombre de lasers envoyés (les coups restent lisibles via `data-moves`, affichés à la fin). */
+export const bannerHtml = (view) => `<p class="ora-banner ora-solo-banner">Mode <b>${esc(MODE_LABELS[view.mode] ?? view.mode)}</b> · Lasers envoyés <b data-questions>${view.questions}</b></p>`;
 
 /** Palette des 4 couleurs : couleur courante marquée (`is-on`, coche ✓), cadenas des verrouillées (H-ORA-13). */
 export function paletteHtml(view, active) {
@@ -83,23 +87,26 @@ export function diffSvg(d) {
   return `<g class="ora-diff" aria-hidden="true">${out}</g>`;
 }
 
-/** Fin (DESIGN.md §10.5) : « Mes déductions » face à « La solution », l'écart marqué des deux côtés. */
+/** Fin (DESIGN.md §10.5) : un seul plateau, la solution (gemmes, traits pleins) et les déductions du joueur (traits pointillés,
+ * `.ora-end .ora-solo-note`) superposés, légende au-dessus ; l'écart (§2.8) reste marqué par `diffSvg`. */
 export const renderSoloEnd = (view, _ctx = null, data = null) => {
   const d = data?.diff ?? null;
-  const board = (gems, label, extra = '') => `<figure class="ora-end-board">${boardSvg({ gems, label, extraSvg: notesSvg(view.notes) + extra })}<figcaption>${esc(label)}</figcaption></figure>`;
   const solved = view.over?.reason === 'solved';
   const n = (k) => `${k} coup${k > 1 ? 's' : ''}`;
   const title = solved ? `Mine retrouvée en ${n(view.moves)} !` : 'Solution révélée';
-  const sub = solved ? `${view.questions} question${view.questions > 1 ? 's' : ''} · mode ${esc(MODE_LABELS[view.mode] ?? view.mode)}` : `${n(view.moves)} noté${view.moves > 1 ? 's' : ''} avant de voir la solution.`;
-  const legend = [['is-missing', 'trait manquant'], ['is-extra', 'trait en trop'], ['is-wrong', 'bonne place, fausse couleur']].map(([cls, text]) => `<li><svg class="ora-swatch" viewBox="0 0 40 14" aria-hidden="true"><line x1="4" y1="7" x2="36" y2="7" class="ora-diff-line ${cls}" style="--note:#4a4038"/></svg>${text}</li>`).join('');
-  return `<div class="orapa"><section class="ora-end"><h2>${title}</h2><p>${sub}</p><div class="ora-end-boards">${board([], 'Mes déductions', diffSvg(d))}${board(view.board ?? [], 'La solution', diffSvg(d))}</div>
-  <ul class="ora-end-legend">${legend}</ul><p class="ora-end-actions"><button type="button" class="btn secondary" data-act="quit">Quitter</button></p></section></div>`;
+  const sub = solved ? `${lasersSent(view.questions)} · mode ${esc(MODE_LABELS[view.mode] ?? view.mode)}` : `${n(view.moves)} noté${view.moves > 1 ? 's' : ''} avant de voir la solution.`;
+  const swatch = (cls, text) => `<li><svg class="ora-swatch" viewBox="0 0 40 14" aria-hidden="true"><line x1="4" y1="7" x2="36" y2="7" class="${cls}" style="--note:#4a4038"/></svg>${text}</li>`;
+  const legend = [swatch('ora-end-solution', 'trait plein : la solution'), swatch('ora-end-player', 'trait pointillé : mes déductions'),
+    swatch('ora-diff-line is-missing', 'trait manquant'), swatch('ora-diff-line is-extra', 'trait en trop'), swatch('ora-diff-line is-wrong', 'bonne place, fausse couleur')].join('');
+  const board = `<figure class="ora-end-board">${boardSvg({ gems: view.board ?? [], label: 'Plateau : la solution en traits pleins, mes déductions en pointillés', extraSvg: notesSvg(view.notes) + diffSvg(d) })}</figure>`;
+  return `<div class="orapa"><section class="ora-end"><h2>${title}</h2><p>${sub}</p><ul class="ora-end-legend">${legend}</ul><div class="ora-end-boards">${board}</div>
+  <p class="ora-end-actions"><button type="button" class="btn secondary" data-act="quit">Quitter</button></p></section></div>`;
 };
 
 /** Règles à l'écran du solo (H-ORA-10 à 13). */
 export const soloRulesHtml = () => `<h2>Règles du solo</h2>
 <p>Une mine cache les <b>cinq gemmes</b> (rouge, jaune, bleu, carré blanc, triangle blanc) d’un plateau de 8 × 10. Vous ne voyez
-que les réponses de vos questions : <b>posez des rayons</b> depuis un point d’entrée (ils ressortent teintés des couleurs des
+que les réponses de vos lasers envoyés : <b>posez des rayons</b> depuis un point d’entrée (ils ressortent teintés des couleurs des
 gemmes touchées), puis <b>notez le contour</b> de chaque couleur case par case. La partie s’arrête
 automatiquement quand les quatre contours sont exacts (<b>H-ORA-10</b>).</p>
 <ul>
@@ -145,12 +152,16 @@ export function mountSoloGame(el, controller, ctx) {
     return r;
   };
 
-  const openPopup = (cell) => {
+  /** Ouvrir la popup : une entrée d'historique (`ctx.pushState`, bouton Retour d'Android), sauf quand `popstate` la rouvre (`push = false`). */
+  const openPopup = (cell, push = true) => {
     const cur = view.notes.find((n) => n.cell === cell && n.color === active);
     popup = { cell, color: active, mask: cur?.mask ?? 0, initial: cur?.mask ?? 0, readonly: view.locked[active] === true };
     render(controller.getView());
+    if (push) ctx.pushState?.({ screen: 'game', panel: 'notes', cell, color: active });
   };
   const closePopup = () => { popup = null; render(controller.getView()); };
+  /** Fermer comme « Retour » : consomme l'entrée de la popup quand l'historique est actif, sinon ferme directement. */
+  const dismiss = () => (ctx.back ? ctx.back(closePopup) : closePopup());
 
   /** Toucher une entrée (rayon) ou une case (popup de notes). */
   const onTarget = (target) => {
@@ -164,7 +175,7 @@ export function mountSoloGame(el, controller, ctx) {
   const onPopup = (e) => {
     const p = popup;
     const act = e.target.closest?.('[data-act]')?.dataset.act;
-    if (act === 'popup-cancel' || (p.readonly && act === 'popup-ok')) { closePopup(); return true; }
+    if (act === 'popup-cancel' || (p.readonly && act === 'popup-ok')) { dismiss(); return true; }
     if (p.readonly) return true;
     const bit = e.target.closest?.('[data-bit]');
     const cfg = e.target.closest?.('[data-cfg]');
@@ -184,7 +195,9 @@ export function mountSoloGame(el, controller, ctx) {
     const p = popup;
     if (!p) return Promise.resolve();
     popup = null;
-    if (p.mask === p.initial) { render(controller.getView()); return Promise.resolve(); }
+    render(controller.getView());
+    ctx.back?.(() => {}); // consomme l'entrée de la popup (déjà fermée : popstate ne ferme rien)
+    if (p.mask === p.initial) return Promise.resolve();
     return send({ type: 'note', cell: p.cell, color: p.color, mask: p.mask }).then((r) => { if (r && r.ok === false) ctx.toast(ERRORS[r.error] ?? 'Note refusée.'); render(controller.getView()); });
   };
 
@@ -201,7 +214,7 @@ export function mountSoloGame(el, controller, ctx) {
 
   const onKey = (e) => {
     if (popup) {
-      if (e.key === 'Escape') { e.preventDefault(); closePopup(); }
+      if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
       else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-bit]') && !popup.readonly) { e.preventDefault(); onPopup(e); } // un bouton-trait SVG n'émet pas de clic au clavier
       return;
     }
@@ -219,6 +232,9 @@ export function mountSoloGame(el, controller, ctx) {
   return {
     /** Écart notes / solution, transmis à l'écran de fin par la coquille avant le démontage. */
     endData: () => (view?.phase === 'over' && view.board ? { diff: diff(view.notes, view.board) } : {}),
+    /** Historique (ORA-14) : `popstate` renvoie l'intention du panneau ouvert, ou ferme la popup encore ouverte. */
+    openPanel: (intent) => { if (view?.phase !== 'play' || typeof intent?.cell !== 'string') return; active = intent.color ?? active; openPopup(intent.cell, false); },
+    closePanel: () => { if (popup) closePopup(); },
     dispose() { off(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); media?.removeEventListener?.('change', onMedia); root.remove(); },
   };
 }

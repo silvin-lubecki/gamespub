@@ -6,6 +6,11 @@
 // `?autoplay=1` (le siège humain est piloté par l'IA) ; `?dev=hotseat`. Crochet e2e (mode local) : `window.gameNet = { act, view, seats }`.
 //
 // Fin de partie : l'écran Partie du jeu appelle `ctx.onEnd(view)` quand la vue est terminée ; la coquille affiche alors l'écran Fin.
+//
+// Historique (bouton Retour d'Android, ORA-14), activé par `game.ui.backButton: true` : aucune entrée pour le premier écran (depuis l'accueil,
+// Retour quitte l'application) ; un `history.pushState({ orapa: { n, ...intent } })` par changement d'écran et par panneau ouvert par l'écran
+// Partie (`ctx.pushState`) ; `popstate` relit `state.orapa` et applique toujours l'intention (arrière ou avant). Les boutons « Retour »,
+// « Accueil » et « Fermer » de l'interface consomment l'entrée (`history.back()` / `go(-n)`) quand elle existe.
 import { withDefaults } from '../game.js';
 import { randomSeed } from '../engine/rng.js';
 import { createGuestSession, createHostSession } from '../net/session.js';
@@ -107,6 +112,26 @@ export function startShell(rawGame, opts = {}) {
   let lastSolo = null;
   let usedSeed = false;
 
+  // --- Historique -----------------------------------------------------------------------------------------------------
+  const history = opts.history ?? (ui.backButton ? win?.history ?? null : null) ?? null;
+  let depth = 0; // entrées orapa devant la racine (accueil)
+  let navigating = false; // intention en cours d'application : les changements d'écran ne poussent pas d'entrée
+  let pending = null; // action à exécuter une fois revenu à la racine
+  let panel = null; // intention du panneau ouvert par l'écran Partie (entrée non encore consommée)
+  let overlay = null; // confirmation « Quitter la partie ? » : aucune entrée d'historique
+
+  const pushHistory = (intent) => { if (history) history.pushState({ orapa: { n: ++depth, ...intent } }, ''); };
+  /** Comme « Retour » : consomme l'entrée courante quand elle existe (panneau ouvert), sinon fait l'action directement. */
+  const back = (fallback) => { if (history && panel) history.back(); else fallback?.(); };
+  /** Retour à l'accueil en consommant toutes les entrées (un seul popstate, à la racine), sinon directement. */
+  const backHome = (action = leave) => { if (history && depth > 0) { pending = action; history.go(-depth); } else action(); };
+  /** Vue terminée : `over` (booléen ou objet non nul) ou `phase === 'over'`, selon le moteur du jeu. */
+  const engineOver = (view) => view?.phase === 'over' || (view?.over !== undefined && view?.over !== null && view?.over !== false);
+  /** Partie solo en cours (non terminée) : Retour demande confirmation. */
+  const inProgress = () => mode === 'solo' && ctrl !== null && !engineOver(ctrl.getView());
+  // Écrans situés avant la partie dans l'historique : y revenir en cours de partie demande confirmation.
+  const BEFORE_GAME = new Set(['home', 'solo', 'lobby']);
+
   // Bouton « Installer l’application » (jeux qui l'activent) : réaffiché quand l'installation devient possible ou est faite.
   const installer = ui.install && win ? createInstaller(win, () => { if (current === 'home') renderHome(); }) : null;
   const playerName = () => cleanName(store.name.load());
@@ -118,6 +143,7 @@ export function startShell(rawGame, opts = {}) {
 
   function show(id) {
     if (id === 'rules') previous = current;
+    if (id !== current && id !== 'home' && !navigating) pushHistory({ screen: id }); // l'accueil n'a jamais d'entrée
     current = id;
     if (id === 'home') renderHome();
     for (const s of SCREENS) el(s).hidden = s !== id;
@@ -143,6 +169,10 @@ export function startShell(rawGame, opts = {}) {
     onRules: () => openRules(),
     toast: (message) => toast(message, { doc }),
     confirm: confirmAsk,
+    /** Panneau ouvert (popup, dialogue) : une entrée d'historique ; `popstate` la renvoie à `openPanel(intent)` / `closePanel()`. */
+    pushState: (intent) => { panel = intent; pushHistory(intent); },
+    /** Fermer un panneau comme « Retour » : consomme son entrée, sinon `fallback()`. */
+    back,
     seatInfo: (seat, extra) => seatInfoOf(game, seat, extra),
   };
 
@@ -150,6 +180,7 @@ export function startShell(rawGame, opts = {}) {
     gameHandle?.dispose?.();
     gameHandle = null;
     mounted = false;
+    panel = null; // l'entrée d'un panneau restant dans l'historique est ignorée (partie terminée : écran Fin)
     stageHandle?.dispose();
     stageHandle = null;
     bar = null;
@@ -218,15 +249,67 @@ export function startShell(rawGame, opts = {}) {
     const wasRoom = mode === 'host' || mode === 'guest';
     shutdown();
     mode = null;
+    panel = null;
+    closeOverlay();
     if (wasRoom) goHome(); else show('home');
   }
 
   async function quit() {
+    if (mode === 'solo') return inProgress() ? askQuit(false) : backHome(); // en cours : confirmation dans l'app (Retour d'Android) ; terminée : accueil
     const text = mode === 'host'
       ? 'Quitter la salle ? La partie sera suspendue pour les autres joueurs (vous pourrez la reprendre depuis l’accueil).'
       : 'Quitter la partie en cours ?';
     if (await confirmAsk(text)) leave();
   }
+
+  // --- Confirmation « Quitter la partie ? » (solo en cours) ---------------------------------------------------------
+  /** Superposée à l'écran Partie, sans entrée d'historique (elle ne se rouvrirait pas en arrière). `fromBack` : ouverte par Retour, on est à l'entrée précédente → « Rester » avance. */
+  function askQuit(fromBack) {
+    if (overlay) { overlay.fromBack ||= fromBack; return; }
+    const box = doc.createElement('div');
+    box.className = 'quit-overlay';
+    box.innerHTML = '<div class="quit-box" role="alertdialog" aria-modal="true" aria-labelledby="quit-title"><p id="quit-title">Quitter la partie ?</p>'
+      + '<div class="dialog-actions"><button type="button" class="btn secondary" data-act="stay">Rester</button><button type="button" class="btn" data-act="quit-confirm">Quitter</button></div></div>';
+    overlay = { fromBack, box };
+    app.append(box);
+  }
+  const closeOverlay = () => { overlay?.box.remove(); overlay = null; };
+  /** « Quitter » : accueil en consommant les entrées ; la partie solo en cours est effacée (`<id>:solo`). */
+  const confirmQuit = () => backHome(() => { store.solo.clear(); leave(); });
+
+  /** `popstate` : applique l'intention lue dans `state.orapa`, en arrière comme en avant. */
+  function applyIntent(intent) {
+    depth = intent?.n ?? 0;
+    if (intent && !intent.screen) intent = { ...intent, screen: intent.panel ? 'game' : current }; // panneau de l'écran courant
+    navigating = true;
+    try {
+      if (pending && !intent) { const fn = pending; pending = null; fn(); return; }
+      if (pending) pending = null; // autre entrée que la racine : on abandonne le retour demandé
+      if (inProgress() && (!intent || BEFORE_GAME.has(intent.screen))) return askQuit(true);
+      if (!intent) { // racine : l'accueil
+        closeOverlay();
+        if (current !== 'home') leave();
+        return;
+      }
+      closeOverlay();
+      if (intent.panel && !engineOver(ctrl?.getView())) { panel = intent; gameHandle?.openPanel?.(intent); }
+      else { panel = null; gameHandle?.closePanel?.(); }
+      switch (intent.screen) {
+        case 'game':
+          if (!ctrl) return leave();
+          if (engineOver(ctrl.getView())) return showEnd(ctrl.getView());
+          if (mounted) return show('game');
+          if (mode === 'solo') mount(ctrl); else enterGame();
+          return;
+        case 'end': return ctrl && engineOver(ctrl.getView()) ? showEnd(ctrl.getView()) : leave();
+        case 'rules': return openRules();
+        case 'solo': return openSolo();
+        default: return leave();
+      }
+    } finally { navigating = false; }
+  }
+  const onPop = (e) => applyIntent(e.state?.orapa ?? null);
+  history && win?.addEventListener?.('popstate', onPop);
 
   // --- Solo ---------------------------------------------------------------------------------------------------------
   function nextSeed() {
@@ -400,6 +483,7 @@ export function startShell(rawGame, opts = {}) {
   app.addEventListener('click', (e) => {
     const act = e.target.closest?.('[data-act]');
     if (!act || act.disabled || act.closest('#screen-game')) return; // l'écran Partie gère ses propres clics
+    if (act.dataset.act === 'quit') return quit(); // écran Fin : « Quitter » (partie terminée : pas de confirmation)
     switch (act.dataset.act) {
       case 'solo': openSolo(); break;
       case 'solo-start': launchSoloFromForm(); break;
@@ -411,12 +495,14 @@ export function startShell(rawGame, opts = {}) {
         installer?.install().then((r) => { if (r === 'help') messageDialog({ message: installer.help, label: 'Compris', doc }); });
         break;
       case 'rules': openRules(); break;
-      case 'back': show(previous === 'rules' ? 'home' : previous); break;
+      case 'back': if (history && depth > 0) history.back(); else show(previous === 'rules' ? 'home' : previous); break; // consomme l'entrée des règles
+      case 'stay': if (overlay?.fromBack && history) history.forward(); else closeOverlay(); break;
+      case 'quit-confirm': confirmQuit(); break;
       case 'replay':
         if (mode === 'solo') startSolo(lastSolo);
         else if (mode === 'host' && ctrl.rematch()) enterGame();
         break;
-      case 'home': leave(); break;
+      case 'home': backHome(); break;
       default: break;
     }
   });
@@ -440,5 +526,5 @@ export function startShell(rawGame, opts = {}) {
   if (params.join && multi) join(params.join);
   else show('home');
 
-  return { show, close: () => { shutdown(); installer?.dispose(); mode = null; } };
+  return { show, close: () => { history && win?.removeEventListener?.('popstate', onPop); shutdown(); installer?.dispose(); mode = null; } };
 }
