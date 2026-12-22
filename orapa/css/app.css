@@ -60,9 +60,12 @@
 .ora-solo-undo .btn { min-height: 2.75rem; }
 .ora-solo-marks, .ora-solo-notes, .ora-diff { pointer-events: none; }
 /* Marqueurs des rayons : entrée = contour noir plein, sortie = contour noir en pointillés ; numéro en petit à côté, liseré papier */
-.ora-solo-mark { fill: var(--ray); stroke: #000; stroke-width: 3; }
-.ora-solo-mark.is-entry { fill-opacity: 0.55; }
+/* Marqueurs des rayons : anneau à la teinte du rayon, entrée = contour noir plein, sortie au contour noir en pointillés ; numéro en petit à côté, liseré papier.
+   L'anneau ne masque pas l'étiquette de destination : fond très clair, texte d'encre sur liseré papier (`.ora-solo-mark-label`). */
+.ora-solo-mark { fill: var(--ray); fill-opacity: 0.18; stroke: #000; stroke-width: 3; }
 .ora-solo-mark.is-exit { stroke-dasharray: 5 4; }
+.ora-solo-mark-label { font-size: 14px; font-weight: 700; fill: var(--ora-ink); paint-order: stroke; stroke: var(--ora-paper); stroke-width: 3px; stroke-linejoin: round; }
+.ora-solo-mark-label.is-exit { text-decoration: underline; }
 .ora-solo-mark-num { font-size: 13px; font-weight: 700; fill: var(--ora-ink); paint-order: stroke; stroke: var(--ora-paper); stroke-width: 3px; }
 .ora-solo-note-casing { stroke: var(--ora-ink); stroke-width: 8; stroke-linecap: round; }
 .ora-solo-note { stroke: var(--note); stroke-width: 5; stroke-linecap: round; }

@@ -38,7 +38,9 @@ export function notesSvg(notes) {
 }
 
 /** Entrée et sortie de chaque rayon : teinte de la réponse, styles distincts (entrée au contour noir plein, sortie au contour
- * noir en pointillés) et numéro du laser en petit, à côté du disque (DESIGN.md §10.2). Numéro = ordre du journal. */
+ * noir en pointillés) et numéro du laser en petit, à côté du disque (DESIGN.md §10.2). Numéro = ordre du journal.
+ * L'anneau recouvre l'étiquette de destination du plateau : la lettre/le chiffre est redessiné au centre du marqueur
+ * (`.ora-solo-mark-label`, encre sur liseré papier), toujours lisible. */
 export function markersSvg(rays) {
   /** Petit numéro dans la marge, à côté du disque : à droite (haut et bas), en dessous (gauche et droite). */
   const num = (from, r, n) => {
@@ -49,9 +51,11 @@ export function markersSvg(rays) {
     return el('text', { x: f(x + (vertical ? 0 : r + 8)), y: f(y + (vertical ? r + 9 : 0)), class: 'ora-solo-mark-num', 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, String(n));
   };
   const disc = (from, r, cls, color, n) => {
-    if (!labelCenter(from)) return '';
-    const [x, y] = labelCenter(from);
-    return el('circle', { cx: f(x), cy: f(y), r, class: `ora-solo-mark ${cls}`, style: `--ray:${colorHex(asMask(color))}` }) + num(from, r, n);
+    const center = labelCenter(from);
+    if (!center) return '';
+    const [x, y] = center;
+    const label = el('text', { x: f(x), y: f(y), class: `ora-solo-mark-label ${cls}`, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, esc(from));
+    return el('circle', { cx: f(x), cy: f(y), r, class: `ora-solo-mark ${cls}`, style: `--ray:${colorHex(asMask(color))}` }) + label + num(from, r, n);
   };
   return `<g class="ora-solo-marks" aria-hidden="true">${rays.map((r, i) => disc(r.from, 16, 'is-entry', r.color, i + 1) + (r.exit ? disc(r.exit, 14, 'is-exit', r.color, i + 1) : '')).join('')}</g>`;
 }
