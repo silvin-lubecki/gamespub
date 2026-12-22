@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#2c5aa0"/><text x="256" y="330" font-size="260" font-family="system-ui, sans-serif" font-weight="700" text-anchor="middle" fill="#fff">O</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Orapa Mine">
+  <!-- Icône PWA (README « icônes ») : fond uni bleu (theme_color du manifest), diamant à facettes centré,
+       dans la zone sûre maskable (cercle de 80 %). Source des PNG 192/512 via common/tools/rasterize.mjs. -->
+  <rect width="512" height="512" fill="#2c5aa0"/>
+  <g shape-rendering="geometricPrecision">
+    <!-- pavillon -->
+    <polygon points="112,272 256,272 256,392" fill="#7fa8ee"/>
+    <polygon points="256,272 400,272 256,392" fill="#7fa8ee"/>
+    <polygon points="176,272 336,272 256,392" fill="#a9c6f5"/>
+    <!-- couronne -->
+    <polygon points="112,272 208,160 256,272" fill="#cfe0fb"/>
+    <polygon points="256,272 304,160 400,272" fill="#cfe0fb"/>
+    <polygon points="208,160 304,160 336,272 176,272" fill="#ffffff"/>
+  </g>
+</svg>

@@ -1,22 +1,17 @@
 // ORA-13 : écran du jeu solo v2 (DESIGN.md §10.2–10.5). Le descripteur `game` vit dans js/game.js (ORA-14).
-// ORA-13 : écran du jeu solo v2 (DESIGN.md §10.2–10.5). Le descripteur `game` vit dans js/game.js (ORA-14).
-// Un seul plateau : les cases notées montrent les traits des couleurs, les entrées et sorties portent la teinte des réponses,
-// Un seul plateau : les cases notées montrent les traits des couleurs, les entrées et sorties portent la teinte des réponses,
-// le journal est dépliable. Toucher une case ouvre la popup de notes (notes-popup.js) ; une entrée pose un rayon (gratuit),
-// le journal est dépliable. Toucher une case ouvre la popup de notes (notes-popup.js) ; une entrée pose un rayon (gratuit),
-// l'outil « Interroger une case » pose la question de case. Les questions ne sont pas des coups (H-ORA-11) : un coup = une note
+// Un seul plateau : les cases notées montrent les traits des couleurs, les entrées et sorties des rayons portent la teinte de
+// la réponse et le numéro de la question, le journal est toujours visible. Toucher une case ouvre la popup de notes
+// (notes-popup.js) ; une entrée pose un rayon (gratuit). Les questions ne sont pas des coups (H-ORA-11) : un coup = une note
 // validée qui change (H-ORA-12). Le mode facile remplit les couleurs verrouillées (H-ORA-13, `lockedGems` de la vue moteur).
 import { engine, parseAction } from '../engine/solo.js';
 
-/** Au-dessus de cette largeur (px) : deux colonnes et journal latéral ; en dessous (téléphone, pliable replié) : onglets. */
+/** Au-dessus de cette largeur (px) : deux colonnes et journal latéral ; en dessous (téléphone) : journal sous le plateau. */
 export const WIDE_QUERY = '(min-width: 700px)';
 /** Teinte d'une réponse, en masque : la vue et le journal portent l'identifiant (`'rouge'`, `'transparent'`), le SVG le masque. */
 export const asMask = (color) => (typeof color === 'number' ? color : Math.max(0, COLORS.indexOf(color)));
-const CELL_ANSWERS = { 'blanc-carre': 'le carré blanc', 'blanc-triangle': 'le triangle blanc', rouge: 'une gemme rouge', jaune: 'une gemme jaune', bleu: 'une gemme bleue' };
-/** Réponse d'une question de case (H-ORA-7) : couleur de gemme ou « Rien ». */
-export const cellAnswer = (color) => (color ? CELL_ANSWERS[color] ?? `une gemme ${color}` : 'Rien');
 import { NOTE_COLORS, STROKES, STROKE_BITS, strokeSegment, parseSegmentKey, diff } from '../engine/outline.js';
 import { COLORS, COLOR_LABELS, colorHex } from '../engine/colors.js';
+import { parseEntry } from '../engine/coords.js';
 import { esc, el } from '../../common/ui/svg.js';
 import { boardSvg, toView, labelCenter, colorLegendHtml } from './board-svg.js';
 import { NOTE_HEX, NOTE_LABELS, popupHtml, toggleStroke } from './notes-popup.js';
@@ -27,7 +22,6 @@ export const REVEAL_WARNING = 'Voir la solution ? La partie s’arrête et vos n
 const noteLabel = (c) => NOTE_LABELS[c] ?? c;
 
 const f = (n) => Number(n.toFixed(2));
-const GEM_NOTE = { rouge: 'rouge', jaune: 'jaune', bleu: 'bleu', 'blanc-carre': 'blanc', 'blanc-triangle': 'blanc' };
 
 const line = (seg, cls, style, extra = {}) => el('line', { x1: f(toView(seg[0])[0]), y1: f(toView(seg[0])[1]), x2: f(toView(seg[1])[0]), y2: f(toView(seg[1])[1]), class: cls, style, ...extra });
 
@@ -35,43 +29,45 @@ const line = (seg, cls, style, extra = {}) => el('line', { x1: f(toView(seg[0])[
 export function notesSvg(notes) {
   const segs = notes.flatMap((n) => STROKES.filter((s) => (n.mask & STROKE_BITS[s]) !== 0)
     .map((s) => ({ color: n.color, seg: strokeSegment(n.cell, s), id: `${n.cell} ${s}` }))).filter((x) => x.seg);
-  const casing = segs.map((x) => line(x.seg, 'ora-solo-note-casing', `--note:${NOTE_HEX[x.color] ?? '#000'}`)).join('');
-  const top = segs.map((x) => line(x.seg, 'ora-solo-note', `--note:${NOTE_HEX[x.color] ?? '#000'}`, { 'data-note': x.id })).join('');
+  // Les traits blancs se perdent sur une case blanche : contour sombre plus épais et trait plus fin (classe `is-blanc`).
+  const white = (x) => (x.color === 'blanc' ? ' is-blanc' : '');
+  const casing = segs.map((x) => line(x.seg, `ora-solo-note-casing${white(x)}`, `--note:${NOTE_HEX[x.color] ?? '#000'}`)).join('');
+  const top = segs.map((x) => line(x.seg, `ora-solo-note${white(x)}`, `--note:${NOTE_HEX[x.color] ?? '#000'}`, { 'data-note': x.id })).join('');
   return `<g class="ora-solo-notes" aria-hidden="true">${casing}${top}</g>`;
 }
 
-/** Entrée et sortie de chaque rayon : teinte de la réponse (DESIGN.md §10.2, marqueurs simplifiés sans numéro). */
+/** Entrée et sortie de chaque rayon : teinte de la réponse, styles distincts (entrée au contour noir plein, sortie au contour
+ * noir en pointillés) et numéro de la question en petit, à côté du disque (DESIGN.md §10.2). Numéro = ordre du journal. */
 export function markersSvg(rays) {
-  const disc = (from, r, opacity, color) => { const [x, y] = labelCenter(from); return el('circle', { cx: f(x), cy: f(y), r, class: 'ora-solo-mark', style: `--ray:${colorHex(asMask(color))};opacity:${opacity}` }); };
-  return `<g class="ora-solo-marks" aria-hidden="true">${rays.map((r) => disc(r.from, 22, 0.45, r.color) + (r.exit ? disc(r.exit, 18, 0.85, r.color) : '')).join('')}</g>`;
+  /** Petit numéro dans la marge, à côté du disque : à droite (haut et bas), en dessous (gauche et droite). */
+  const num = (from, r, n) => {
+    const side = parseEntry(String(from))?.side;
+    if (!side) return '';
+    const [x, y] = labelCenter(from);
+    const vertical = side === 'left' || side === 'right';
+    return el('text', { x: f(x + (vertical ? 0 : r + 8)), y: f(y + (vertical ? r + 9 : 0)), class: 'ora-solo-mark-num', 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, String(n));
+  };
+  const disc = (from, r, cls, color, n) => {
+    if (!labelCenter(from)) return '';
+    const [x, y] = labelCenter(from);
+    return el('circle', { cx: f(x), cy: f(y), r, class: `ora-solo-mark ${cls}`, style: `--ray:${colorHex(asMask(color))}` }) + num(from, r, n);
+  };
+  return `<g class="ora-solo-marks" aria-hidden="true">${rays.map((r, i) => disc(r.from, 16, 'is-entry', r.color, i + 1) + (r.exit ? disc(r.exit, 14, 'is-exit', r.color, i + 1) : '')).join('')}</g>`;
 }
 
-/** Réponses des questions de case : pastille de la couleur, ✕ pour « Rien ». */
-export function cellMarksSvg(cells) {
-  const marks = cells.map((c) => {
-    const m = /^([A-H])([1-9]|10)$/.exec(String(c.cell));
-    if (!m) return '';
-    const [cx, cy] = toView([2 * (7 - (m[1].charCodeAt(0) - 65)) + 1, 2 * (Number(m[2]) - 1) + 1]);
-    if (!c.color) return el('path', { class: 'ora-note-x', d: `M${f(cx - 8)} ${f(cy - 8)} L${f(cx + 8)} ${f(cy + 8)} M${f(cx + 8)} ${f(cy - 8)} L${f(cx - 8)} ${f(cy + 8)}` });
-    return el('circle', { cx: f(cx), cy: f(cy), r: 11, class: 'ora-solo-cellmark', style: `--note:${NOTE_HEX[GEM_NOTE[c.color]] ?? '#000'}` });
-  });
-  return `<g class="ora-solo-cells" aria-hidden="true">${marks.join('')}</g>`;
-}
-
-/** Journal (DESIGN.md §10.2) : rayons et questions de case, dans l'ordre du moteur. */
+/** Journal (DESIGN.md §10.2) : les rayons dans l'ordre du moteur, toujours visible (pas de pliage) ; numéro = marqueur du plateau. */
 export function journalHtml(view) {
-  const lines = view.log.map((e, i) => `<li${i === view.log.length - 1 ? ' data-last' : ''}>${i + 1}. ${e.type === 'ray'
-    ? `Rayon depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}`
-    : `Case ${esc(e.cell)} : ${esc(cellAnswer(e.color))}`}</li>`);
-  return `<details class="ora-journal" data-journal${view.log.length > 4 ? '' : ' open'}><summary>Journal (${view.log.length})</summary>${lines.length ? `<ul class="ora-log">${lines.join('')}</ul>` : '<p class="ora-journal-empty">Aucune question pour l’instant.</p>'}</details>`;
+  const rays = view.log.filter((e) => e.type === 'ray');
+  const lines = rays.map((e, i) => `<li${i === rays.length - 1 ? ' data-last' : ''}>${i + 1}. Rayon depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
+  return `<section class="ora-journal" data-journal aria-label="Journal"><h3 class="ora-journal-title">Journal (${rays.length})</h3>${lines.length ? `<ol class="ora-log">${lines.join('')}</ol>` : '<p class="ora-journal-empty">Aucune question pour l’instant.</p>'}</section>`;
 }
 
-/** Bandeau : mode, coups, questions. */
-export const bannerHtml = (view) => `<p class="ora-banner ora-solo-banner">Mode <b>${esc(MODE_LABELS[view.mode] ?? view.mode)}</b> · Coups <b data-moves>${view.moves}</b> · Questions <b data-questions>${view.questions}</b></p>`;
+/** Bandeau : mode et nombre de questions (les coups restent lisibles via `data-moves`, affichés à la fin). */
+export const bannerHtml = (view) => `<p class="ora-banner ora-solo-banner">Mode <b>${esc(MODE_LABELS[view.mode] ?? view.mode)}</b> · Questions <b data-questions>${view.questions}</b></p>`;
 
-/** Palette des 4 couleurs : sélection, cadenas des verrouillées (H-ORA-13). */
+/** Palette des 4 couleurs : couleur courante marquée (`is-on`, coche ✓), cadenas des verrouillées (H-ORA-13). */
 export function paletteHtml(view, active) {
-  const btn = (c) => `<button type="button" class="ora-swatch-btn" data-palette="${c}" style="--swatch:${NOTE_HEX[c]};--note:${NOTE_HEX[c]}" aria-pressed="${active === c}"${view.locked[c] ? ` data-locked="1" aria-label="${esc(noteLabel(c))}, verrouillée"` : ` title="${esc(noteLabel(c))}"`}>${view.locked[c] ? '<span class="ora-lock" aria-hidden="true">🔒</span>' : ''}</button>`;
+  const btn = (c) => `<button type="button" class="ora-swatch-btn${active === c ? ' is-on' : ''}" data-palette="${c}" style="--swatch:${NOTE_HEX[c]};--note:${NOTE_HEX[c]}" aria-pressed="${active === c}"${view.locked[c] ? ` data-locked="1" aria-label="${esc(noteLabel(c))}, verrouillée"` : ` title="${esc(noteLabel(c))}"`}>${active === c ? '<span class="ora-check" aria-hidden="true">✓</span>' : ''}${view.locked[c] ? '<span class="ora-lock" aria-hidden="true">🔒</span>' : ''}</button>`;
   return `<div class="ora-solo-palette" role="group" aria-label="Couleur des notes">${NOTE_COLORS.map(btn).join('')}</div>`;
 }
 
@@ -104,10 +100,10 @@ export const renderSoloEnd = (view, _ctx = null, data = null) => {
 export const soloRulesHtml = () => `<h2>Règles du solo</h2>
 <p>Une mine cache les <b>cinq gemmes</b> (rouge, jaune, bleu, carré blanc, triangle blanc) d’un plateau de 8 × 10. Vous ne voyez
 que les réponses de vos questions : <b>posez des rayons</b> depuis un point d’entrée (ils ressortent teintés des couleurs des
-gemmes touchées), <b>interrogez des cases</b>, puis <b>notez le contour</b> de chaque couleur case par case. La partie s’arrête
+gemmes touchées), puis <b>notez le contour</b> de chaque couleur case par case. La partie s’arrête
 automatiquement quand les quatre contours sont exacts (<b>H-ORA-10</b>).</p>
 <ul>
-  <li>Rayons et questions de case sont <b>gratuits</b> (<b>H-ORA-11</b>) ; seules comptent les notes : un coup = une note validée qui change (<b>H-ORA-12</b>).</li>
+  <li>Les rayons sont <b>gratuits</b> (<b>H-ORA-11</b>) ; seules comptent les notes : un coup = une note validée qui change (<b>H-ORA-12</b>).</li>
   <li>En mode <b>Facile</b>, une couleur au contour exact se <b>verrouille</b> et se dessine remplie (<b>H-ORA-13</b>).</li>
   <li><b>Voir la solution</b> (confirmé) arrête la partie : vos déductions sont comparées à la mine, les écarts sont marqués.</li>
 </ul>
@@ -123,16 +119,15 @@ export function mountSoloGame(el, controller, ctx) {
   let view = null;
   let ended = false;
   let active = 'rouge'; // couleur de la palette
-  let tool = 'note'; // 'note' : toucher une case ouvre la popup ; 'cell' : toucher une case pose la question
   let popup = null; // brouillon : { cell, color, mask, initial, readonly }
 
   const playHtml = (v) => {
     const notesOnCell = popup ? v.notes.filter((n) => n.cell === popup.cell) : [];
-    return `<div class="ora-play ora-solo${media?.matches ? ' is-wide' : ''}">${bannerHtml(v)}
-    <div class="ora-solo-actions"><div class="ora-modes" role="group" aria-label="Action">${[['note', 'Noter'], ['cell', 'Interroger une case']].map(([t, label]) => `<button type="button" class="btn secondary ora-mode${tool === t ? ' is-on' : ''}" data-tool="${t}" aria-pressed="${tool === t}">${label}</button>`).join('')}</div>
+    return `<div class="ora-play ora-solo${media?.matches ? ' is-wide' : ''}" data-moves="${v.moves}">${bannerHtml(v)}
+    <div class="ora-solo-actions">
     ${paletteHtml(v, active)}
     <div class="ora-solo-undo"><button type="button" class="btn secondary" data-act="undo"${v.moves > 0 ? '' : ' disabled'}>Annuler le coup</button><button type="button" class="btn secondary" data-act="reveal">Voir la solution</button></div></div>
-    <div class="ora-solo-board">${boardSvg({ gems: v.lockedGems ?? [], label: 'Plateau : mes notes', extraSvg: markersSvg(v.rays) + cellMarksSvg(v.cells) + notesSvg(v.notes), pickEntries: true, pickCells: true })}</div>
+    <div class="ora-solo-board">${boardSvg({ gems: v.lockedGems ?? [], label: 'Plateau : mes notes', extraSvg: markersSvg(v.rays) + notesSvg(v.notes), pickEntries: true, pickCells: true })}</div>
     <div class="ora-solo-side">${journalHtml(v)}</div>${popup ? popupHtml({ ...popup, notesOnCell }) : ''}</div>`;
   };
 
@@ -157,11 +152,11 @@ export function mountSoloGame(el, controller, ctx) {
   };
   const closePopup = () => { popup = null; render(controller.getView()); };
 
-  /** Toucher une entrée (rayon) ou une case (question de case, ou popup de notes). */
+  /** Toucher une entrée (rayon) ou une case (popup de notes). */
   const onTarget = (target) => {
     if (view?.phase !== 'play' || target.getAttribute('role') !== 'button') return false;
     if (target.dataset.from) return send({ type: 'ray', from: target.dataset.from });
-    if (target.dataset.cell) return tool === 'cell' ? send({ type: 'cell', cell: target.dataset.cell }) : openPopup(target.dataset.cell);
+    if (target.dataset.cell) return openPopup(target.dataset.cell);
     return false;
   };
 
@@ -199,8 +194,6 @@ export function mountSoloGame(el, controller, ctx) {
     if (act === 'quit') return ctx.onQuit();
     if (act === 'reveal' && view?.phase === 'play') return send({ type: 'reveal' }, REVEAL_WARNING);
     if (act === 'undo' && view?.phase === 'play') return send({ type: 'undo' });
-    const toolBtn = e.target.closest?.('[data-tool]');
-    if (toolBtn) { tool = toolBtn.dataset.tool; render(controller.getView()); return; }
     const swatch = e.target.closest?.('[data-palette]');
     if (swatch) { active = swatch.dataset.palette; render(controller.getView()); return; }
     await onTarget(e.target.closest?.('[data-cell],[data-from]'));
