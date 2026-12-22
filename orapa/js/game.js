@@ -1,9 +1,9 @@
 // Game descriptor (common/README.md, DESIGN.md §11.1): solo deduction puzzle (v2). Engine: ORA-12 (js/engine/solo.js) ;
 // demo bot for `?autoplay=1`: js/ai/index.js ; interface: ORA-13 (js/ui/solo-screen.js). There is no AI opponent, no mine
 // laying and no multiplayer: `seats.max = 1` makes the shell hide the room and hotseat entry points.
-import { assertGame } from '../../common/game.js';
-import { createLocalController } from '../../common/ui/local-controller.js';
-import { esc } from '../../common/ui/svg.js';
+import { assertGame } from '../common/game.js';
+import { createLocalController } from '../common/ui/local-controller.js';
+import { esc } from '../common/ui/svg.js';
 import { ENTRIES } from './engine/coords.js';
 import { engine, parseAction } from './engine/solo.js';
 import { bots } from './ai/index.js';
