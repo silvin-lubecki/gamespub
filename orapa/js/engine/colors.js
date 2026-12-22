@@ -13,10 +13,11 @@ export const COLOR_LABELS = [
   'blanc', 'rose', 'jaune clair', 'orange clair', 'bleu clair', 'violet clair', 'vert clair', 'gris',
 ];
 
-/** Teintes proposées pour l'interface (ORA-04 peut les ajuster) ; le nom reste toujours affiché. */
+/** Teintes proposées pour l'interface (ORA-04 peut les ajuster) ; le nom reste toujours affiché. Jaune et jaune clair :
+ * un jaune franc, distinct de l'orange et du jaune clair (ORA-16, test `colors.test.js` : ΔE2000 ≥ 10 deux à deux). */
 export const COLOR_HEX = [
-  '#cfcfcf', '#d81f2a', '#f6a81c', '#f0731f', '#2b6cb8', '#7a2e8f', '#37a34a', '#1f1d1e',
-  '#f7f4ec', '#ef5f8a', '#f8d45a', '#f5a56b', '#66b2e8', '#a97cc7', '#86cf95', '#8a8a8a',
+  '#cfcfcf', '#d81f2a', '#f2d21b', '#f0731f', '#2b6cb8', '#7a2e8f', '#37a34a', '#1f1d1e',
+  '#f7f4ec', '#ef5f8a', '#d9e66f', '#f5a56b', '#66b2e8', '#a97cc7', '#86cf95', '#8a8a8a',
 ];
 
 /** Identifiant de la couleur d'un masque, `'inconnu'` hors catalogue. */

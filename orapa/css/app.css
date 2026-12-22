@@ -59,13 +59,11 @@
 .ora-solo-undo { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
 .ora-solo-undo .btn { min-height: 2.75rem; }
 .ora-solo-marks, .ora-solo-notes, .ora-diff { pointer-events: none; }
-/* Marqueurs des rayons : entrée = contour noir plein, sortie = contour noir en pointillés ; numéro en petit à côté, liseré papier */
-/* Marqueurs des rayons : anneau à la teinte du rayon, entrée = contour noir plein, sortie au contour noir en pointillés ; numéro en petit à côté, liseré papier.
-   L'anneau ne masque pas l'étiquette de destination : fond très clair, texte d'encre sur liseré papier (`.ora-solo-mark-label`). */
-.ora-solo-mark { fill: var(--ray); fill-opacity: 0.18; stroke: #000; stroke-width: 3; }
-.ora-solo-mark.is-exit { stroke-dasharray: 5 4; }
-.ora-solo-mark-label { font-size: 14px; font-weight: 700; fill: var(--ora-ink); paint-order: stroke; stroke: var(--ora-paper); stroke-width: 3px; stroke-linejoin: round; }
-.ora-solo-mark-label.is-exit { text-decoration: underline; }
+/* Marqueurs des rayons (ORA-16) : un seul style — cercle plus large en dehors de la grille, teinte du rayon en fond très
+   clair, contour d'encre ; numéro du laser à l'intérieur (encre sur liseré papier), flèche(s) pour la direction :
+   vers la grille = entrée, vers l'extérieur = sortie. L'étiquette de destination de la grille n'est plus recouverte. */
+.ora-solo-mark { fill: var(--ray); fill-opacity: 0.22; stroke: var(--ora-ink); stroke-width: 3; }
+.ora-solo-mark-arrow { fill: var(--ora-ink); }
 .ora-solo-mark-num { font-size: 13px; font-weight: 700; fill: var(--ora-ink); paint-order: stroke; stroke: var(--ora-paper); stroke-width: 3px; }
 .ora-solo-note-casing { stroke: var(--ora-ink); stroke-width: 8; stroke-linecap: round; }
 .ora-solo-note { stroke: var(--note); stroke-width: 5; stroke-linecap: round; }
@@ -77,21 +75,28 @@
 .ora-diff-line.is-missing { stroke-dasharray: 7 6; }
 .ora-diff-line.is-extra { stroke-dasharray: 3 9; stroke-width: 7; }
 .ora-diff-line.is-wrong { stroke-width: 9; stroke-opacity: 0.55; }
-.ora-end-legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; justify-content: center; font-size: 0.9rem; }
-.ora-end-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.ora-end-legend { list-style: none; padding: 0; margin: 0.6rem auto; width: max-content; max-width: 100%; box-sizing: border-box; display: grid; gap: 0.35rem 0; font-size: 0.9rem; }
+.ora-end-legend li { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); align-items: center; gap: 0.6rem; }
+.ora-end-legend .ora-swatch { width: 3.4rem; }
+.ora-end-legend li span { white-space: nowrap; }
 /* Popup de notes (§10.3) : feuille ancrée en bas sur téléphone, centrée à partir de 700 px */
 .ora-popup-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 .ora-popup { width: 100%; max-width: 30rem; max-height: 90vh; overflow-y: auto; box-sizing: border-box; background: var(--panel, #fff); color: var(--ora-ink); border-radius: 0.9rem 0.9rem 0 0; padding: 1rem; display: flex; flex-direction: column; gap: 0.7rem; align-items: center; text-align: center; box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25); }
 .ora-popup-title { margin: 0; font-weight: 600; }
+.ora-popup-palette { display: flex; gap: 0.6rem; padding: 0.2rem 0 0.1rem; box-sizing: border-box; } /* palette dans la popup (ORA-16) */
+.ora-popup-palette .ora-swatch-btn { width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center; }
 .ora-popup-color { color: var(--note); text-decoration: underline; }
 .ora-big-cell { width: min(15rem, 70vw); height: auto; touch-action: manipulation; }
 .ora-bit-cell { fill: #fbf7ee; stroke: #d9d2c3; stroke-width: 1; }
 .ora-bit { cursor: pointer; outline: none; }
 .ora-bit-hit { fill: transparent; stroke: none; } /* zone de touche : polygone « au plus près » (notes-popup.js), sans chevauchement entre traits */
-.ora-bit-stroke { stroke: var(--note); stroke-width: 9; stroke-linecap: round; fill: none; stroke-opacity: 0.18; }
+.ora-bit-casing { stroke: var(--ora-ink); stroke-width: 12; stroke-linecap: round; fill: none; stroke-opacity: 0; } /* liseré d'encre (ORA-16) */
+.ora-bit[aria-pressed="true"] .ora-bit-casing, .ora-big-cell.is-locked .ora-bit-casing { stroke-opacity: 1; }
+.ora-bit-stroke { stroke: var(--ora-ink); stroke-width: 9; stroke-linecap: round; fill: none; stroke-opacity: 0.18; } /* non posé : aperçu discret d'encre, jamais de blanc sur fond clair */
+.ora-bit[aria-pressed="true"] .ora-bit-stroke { stroke: var(--note); stroke-width: 6; stroke-opacity: 1; }
 .ora-bit[aria-pressed="true"] .ora-bit-stroke { stroke-opacity: 1; }
 .ora-bit:focus-visible .ora-bit-stroke { stroke: var(--accent); stroke-opacity: 1; }
-.ora-big-cell.is-locked .ora-bit-stroke { stroke: var(--note); stroke-opacity: 1; }
+.ora-big-cell.is-locked .ora-bit-stroke { stroke: var(--note); stroke-width: 6; stroke-opacity: 1; }
 .ora-big-cell.is-locked .ora-bit { cursor: default; }
 .ora-bit-dot { fill: #d9d2c3; }
 .ora-popup-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; }
@@ -101,6 +106,7 @@
 .ora-cfg[disabled] { cursor: default; }
 .ora-mask { width: 100%; height: 100%; display: block; }
 .ora-mask-cell { fill: none; stroke: #eee7d8; }
+.ora-mask-casing { stroke: var(--ora-ink); stroke-width: 9; stroke-linecap: round; fill: none; } /* liseré d'encre (ORA-16) : la couleur reste lisible, jamais de blanc sur fond clair */
 .ora-mask-stroke { stroke: var(--note); stroke-width: 5; stroke-linecap: round; fill: none; }
 .ora-chip { min-height: 2.75rem; padding: 0 0.8rem; border: 2px solid var(--note); border-radius: 1rem; background: #fff; color: var(--ora-ink); font-weight: 600; cursor: pointer; }
 .ora-popup .dialog-actions { width: 100%; flex-wrap: wrap; }
@@ -111,3 +117,19 @@
 .ora-solo.is-wide .ora-solo-side { align-self: stretch; }
 .ora-solo.is-wide .ora-log { max-height: none; overflow: visible; }
 @media (min-width: 700px) { .ora-popup-backdrop { align-items: center; } .ora-popup { border-radius: 0.9rem; } }
+/* Meilleurs scores (ORA-17) : deux tables papier / encre (écran de fin et panneau), nouvelle entrée en gras ; formulaire de nom en ligne */
+.ora-scores { margin: 0.8rem 0 0; text-align: center; }
+.ora-scores h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.ora-scores-boards { display: flex; flex-wrap: wrap; gap: 0.8rem 1.5rem; justify-content: center; align-items: flex-start; text-align: left; }
+.ora-score { border-collapse: collapse; font-size: 0.9rem; min-width: 14rem; }
+.ora-score caption { font-weight: 600; padding: 0.2rem 0; caption-side: top; }
+.ora-score th, .ora-score td { padding: 0.2rem 0.5rem; border-bottom: 1px solid #eee7d8; white-space: nowrap; }
+.ora-score th { font-weight: 600; text-align: left; }
+.ora-score td:first-child { text-align: right; opacity: 0.75; }
+.ora-score .is-new { font-weight: 700; background: rgba(74, 64, 56, 0.08); }
+.ora-score .is-new td:first-child::after { content: ' ★'; opacity: 1; }
+.ora-score-empty { text-align: center !important; opacity: 0.7; }
+.ora-score-form { display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; width: 100%; }
+.ora-score-form label { font-weight: 600; }
+.ora-score-form input { font: inherit; padding: 0.5rem 0.7rem; border: 2px solid #d9d2c3; border-radius: 0.5rem; background: var(--ora-paper, #fbf7ee); color: var(--ora-ink); min-height: 2.75rem; box-sizing: border-box; }
+.ora-score-form input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--ora-ink); }
