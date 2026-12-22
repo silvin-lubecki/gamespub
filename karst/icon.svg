@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Karst : arcade de grotte, stalactite et stalagmite, gour. -->
+  <rect width="512" height="512" rx="96" fill="#1d1b19"/>
+  <path d="M96 416V256a160 160 0 0 1 320 0v160z" fill="#2a2724"/>
+  <path d="M136 416V262a120 120 0 0 1 240 0v154z" fill="#0f1a2b"/>
+  <path d="M196 236l16 74 16-74z" fill="#a89b86"/>
+  <path d="M286 416l18-92 18 92z" fill="#8e8375"/>
+  <rect x="136" y="396" width="240" height="20" rx="6" fill="#2c5aa0"/>
+</svg>

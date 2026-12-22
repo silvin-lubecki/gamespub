@@ -1,0 +1,64 @@
+/* Karst : styles propres au jeu (KAR-02). Palette sombre de grotte ; la grotte occupe tout le cadre, l'interface flotte dessus.
+   Aucun framework, aucun CDN (DESIGN §3.2, §3.5). Les boutons et dialogues reprennent common/ui/shell.css. */
+:root { --rock: #6f6a62; --air: #0f1a2b; --amber: #d9a55b; --ink: #e8e2d6; --bg: #1d1b19; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+#app { position: fixed; inset: 0; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#scene:active { cursor: grabbing; }
+
+#status { position: absolute; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0;
+  padding: 0.4rem 0.8rem; border-radius: 1rem; background: rgba(0, 0, 0, 0.55); color: #cfc7b8; font-size: 0.85rem; pointer-events: none; }
+#status:empty, #status[hidden] { display: none; }
+
+#hud { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); display: flex; gap: 0.4rem; }
+#hud[hidden] { display: none; }
+.btn.icon { width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; font-size: 1.1rem; line-height: 1; background: rgba(0, 0, 0, 0.55); }
+.btn.icon[aria-pressed="false"] { opacity: 0.55; }
+
+/* Introduction : trois lignes sur un voile, boutons en bas. */
+.sheet { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
+  padding: 1.25rem 1.25rem max(1.5rem, env(safe-area-inset-bottom)); box-sizing: border-box; background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.45) 45%, rgba(0, 0, 0, 0) 80%); }
+.sheet[hidden] { display: none; }
+.sheet { pointer-events: none; } /* l'intro recouvre la scène vivante (§8.1) : les gestes passent au canvas */
+.sheet button, .sheet a, .sheet input, .sheet .btn { pointer-events: auto; }
+.sheet h1 { margin: 0 0 0.5rem; font-size: 2rem; letter-spacing: 0.12em; font-weight: 500; }
+.sheet p { margin: 0 0 0.4rem; max-width: 34rem; }
+.sheet .hint { margin-top: 0.75rem; font-size: 0.85rem; color: #a9a196; }
+.sheet .dialog-actions { margin-top: 1rem; }
+
+#unsupported { position: absolute; inset: 0; display: grid; align-content: center; gap: 0.5rem; padding: 1.5rem; background: var(--bg); }
+#unsupported[hidden] { display: none; }
+#unsupported h1 { margin: 0; font-size: 1.4rem; }
+
+#about { color: var(--ink); background: #26231f; }
+#about h2 { margin: 0 0 0.75rem; font-size: 1.15rem; }
+#about p { margin: 0 0 0.5rem; font-size: 0.95rem; }
+#about .row { display: flex; align-items: center; gap: 0.75rem; }
+#about select { font: inherit; padding: 0.3rem 0.5rem; border-radius: 0.4rem; background: #1d1b19; color: var(--ink); border: 1px solid #3a3632; }
+code { color: var(--amber); }
+
+/* KAR-05 : barre temporelle en bas (pause, vitesse, date, curseur), estompe après 4 s sans interaction ; fiche en bas à droite. */
+#timebar { position: absolute; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.4rem 0.7rem; border-radius: 1.2rem; background: rgba(0, 0, 0, 0.55); font-size: 0.9rem; transition: opacity 0.6s; box-sizing: border-box; max-width: calc(100% - 1rem); }
+#timebar.idle { opacity: 0.35; }
+#timebar input[type="range"] { accent-color: var(--amber); margin: 0; }
+#timebar [data-act="seek"] { width: min(38vw, 16rem); }
+#timebar #date { min-width: 7.5rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--amber); }
+#timebar .speed { display: flex; align-items: center; gap: 0.35rem; }
+#timebar .speed input { width: 5rem; }
+#timebar .speed output { min-width: 5.5rem; font-size: 0.8rem; color: #a9a196; font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#cards { position: absolute; right: max(0.75rem, env(safe-area-inset-right)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.6rem); max-width: min(20rem, calc(100% - 1.5rem));
+  padding: 0.75rem 0.9rem; border-radius: 0.8rem; background: rgba(0, 0, 0, 0.65); font-size: 0.9rem; }
+#cards[hidden] { display: none; }
+#cards .card { position: relative; }
+#cards h3 { margin: 0 0 0.3rem; font-size: 1rem; color: var(--amber); font-weight: 500; }
+#cards ul { margin: 0; padding-left: 1.1rem; }
+#cards li { margin: 0.1rem 0; }
+#cards .card-close { position: absolute; top: -0.9rem; left: -0.9rem; width: 1.8rem; height: 1.8rem; font-size: 0.95rem; }
+
+#debug { position: absolute; left: 0.5rem; top: max(0.5rem, env(safe-area-inset-top)); margin: 0; padding: 0.4rem 0.6rem; font: 0.75rem/1.35 ui-monospace, monospace;
+  background: rgba(0, 0, 0, 0.6); border-radius: 0.4rem; white-space: pre; pointer-events: none; }
+#debug[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }

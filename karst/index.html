@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1d1b19">
+  <meta name="description" content="Karst : grotte calcaire générée, spéléothèmes qui poussent sur trois millions d'années.">
+  <title>Karst</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./common/ui/shell.css">
+  <link rel="stylesheet" href="./css/app.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <!-- KAR-02 : pas de coquille (DESIGN §3.2), pas de PeerJS, pas de CDN. three.js r185 est vendored dans js/vendor/three/. -->
+  <main id="app">
+    <canvas id="scene" aria-label="La grotte, vue en trois dimensions"></canvas>
+
+    <p id="status" role="status" aria-live="polite">Génération de la grotte…</p>
+
+    <section id="unsupported" hidden>
+      <h1>Karst a besoin de WebGL2</h1>
+      <p>Votre navigateur ne propose pas WebGL2 (désactivé, matériel non pris en charge ou contexte trop ancien). Essayez une
+        version récente de Chrome, Edge, Firefox ou Safari, avec l'accélération graphique activée.</p>
+    </section>
+
+    <div id="hud" hidden>
+      <button type="button" class="btn icon" id="btn-new" title="Nouvelle grotte" aria-label="Nouvelle grotte">⟳</button>
+      <button type="button" class="btn icon" id="btn-drift" title="Dérive de la caméra" aria-label="Dérive de la caméra" aria-pressed="true">◐</button>
+      <button type="button" class="btn icon" id="btn-about" title="À propos" aria-label="À propos">i</button>
+    </div>
+
+    <!-- KAR-05 (DESIGN §8.2) : barre temporelle — pause, vitesse (1 à 1 000 000 ans/s), date, curseur des 3 Ma ; s'estompe après 4 s. -->
+    <div id="timebar" role="group" aria-label="Temps">
+      <button type="button" class="btn icon" data-act="pause" aria-label="Pause" aria-pressed="false">❚❚</button>
+      <label class="speed" title="Vitesse d'écoulement du temps">
+        <span class="sr-only">Vitesse du temps</span>
+        <input type="range" data-act="speed" min="0" max="5" step="1" value="1" aria-label="Vitesse du temps">
+        <output data-role="speed-label">100 ans/s</output>
+      </label>
+      <output id="date" data-role="date">aujourd'hui</output>
+      <input type="range" data-act="seek" min="0" max="1000" step="1" value="2" aria-label="Année de la simulation">
+    </div>
+    <!-- KAR-05 (§7.2) : fiche du spéléothème touché. -->
+    <section id="cards" hidden aria-live="polite"></section>
+
+    <section id="intro" class="sheet" hidden aria-labelledby="intro-title">
+      <h1 id="intro-title">Karst</h1>
+      <p>Une grotte creusée par l'eau, il y a longtemps.</p>
+      <p>L'eau suinte, la calcite se dépose : les stalactites et les draperies poussent, millimètre par millimètre.</p>
+      <p>Trois millions d'années passent. Vous êtes là.</p>
+      <p class="hint">Faites glisser pour tourner, pincez ou molette pour approcher, touchez deux fois un point pour aller vers lui.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn secondary" id="btn-enter-muted">Entrer sans son</button>
+        <button type="button" class="btn" id="btn-enter">Entrer</button>
+      </div>
+    </section>
+
+    <dialog id="about" class="confirm-dialog">
+      <h2>À propos de Karst</h2>
+      <p>Grotte générée à partir de la graine <code id="about-seed"></code> · <span id="about-version"></span>.</p>
+      <p>Rendu three.js r185 (MIT, fichiers vendored) · calculs dans le navigateur, rien n'est envoyé.</p>
+      <p class="row">
+        <label for="quality">Qualité</label>
+        <select id="quality">
+          <option value="auto">Auto</option>
+          <option value="haute">Haute</option>
+          <option value="basse">Basse</option>
+        </select>
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="about-close">Fermer</button>
+      </div>
+    </dialog>
+
+    <output id="debug" hidden></output>
+  </main>
+</body>
+</html>
