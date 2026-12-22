@@ -29,7 +29,8 @@ export const game = {
   settings: { defaults: { mode: 'normal' }, parse: parseSettings, html: settingsHtml },
   engine, parseAction,
   bots, // demo stub for `?autoplay=1`, never called in a human game
-  ui: { mountGame: mountSoloGame, renderEnd: renderSoloEnd, rulesHtml: soloRulesHtml, soloLabel: 'Jouer' },
+  // `backButton: true` (ORA-14) : le bouton Retour d'Android navigue dans l'app (historique de la coquille, common/ui/shell.js).
+  ui: { mountGame: mountSoloGame, renderEnd: renderSoloEnd, rulesHtml: soloRulesHtml, soloLabel: 'Jouer', backButton: true },
 };
 
 assertGame(game);
