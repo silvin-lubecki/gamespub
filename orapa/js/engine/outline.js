@@ -21,6 +21,40 @@ export function strokeSegment(cell, stroke) {
     [[x, y], [x + 2, y + 2]], [[x + 2, y], [x, y + 2]]][k];
 }
 
+/** Trait opposé d'un côté partagé (haut ↔ bas, gauche ↔ droite). */
+const OPPOSITE = { t: 'b', r: 'l', b: 't', l: 'r' };
+const NEIGHBOUR = { t: [0, -1], r: [1, 0], b: [0, 1], l: [-1, 0] };
+
+/** Arête partagée : côté `stroke` de la case (colonne A à gauche : `r` → colonne suivante, `l` → colonne précédente) → `{ cell, stroke }`
+ * du côté opposé de la case voisine ; null hors plateau ou diagonale. */
+export function sharedEdge(cell, stroke) {
+  const c = typeof cell === 'string' ? parseCell(cell) : cell;
+  const d = NEIGHBOUR[stroke];
+  if (!c || !d) return null;
+  const name = cellName(c.x + d[0], c.y + d[1]);
+  return name ? { cell: name, stroke: OPPOSITE[stroke] } : null; // bord du plateau
+}
+
+/**
+ * Notes après pose de `mask` sur (case, couleur) : les côtés (haut, droit, bas, gauche) sont des arêtes partagées, posées
+ * ou retirées aussi sur le côté opposé de la case voisine (ORA-16 : un trait se voit depuis les deux cases). Les diagonales
+ * et les bords du plateau restent propres à la case ; une note à masque nul disparaît.
+ */
+export function setNote(notes, cell, color, mask) {
+  const m = new Map(notes.map((n) => [`${n.cell} ${n.color}`, { ...n }]));
+  const put = (c, s, bit) => {
+    const k = `${c} ${color}`;
+    const cur = m.get(k) ?? { cell: c, color, mask: 0 };
+    m.set(k, { ...cur, mask: bit ? cur.mask | STROKE_BITS[s] : cur.mask & ~STROKE_BITS[s] });
+  };
+  m.set(`${cell} ${color}`, { cell, color, mask });
+  for (const s of ['t', 'r', 'b', 'l']) {
+    const e = sharedEdge(cell, s);
+    if (e) put(e.cell, e.stroke, (mask & STROKE_BITS[s]) !== 0);
+  }
+  return [...m.values()].filter((n) => n.mask !== 0);
+}
+
 /** Clé normalisée d'un segment : extrémités ordonnées, `x1,y1;x2,y2`. */
 export function segmentKey(a, b) {
   const p = a[1] === b[1] ? (a[0] <= b[0] ? [a, b] : [b, a]) : (a[1] <= b[1] ? [a, b] : [b, a]);

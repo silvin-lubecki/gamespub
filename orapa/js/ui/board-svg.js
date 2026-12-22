@@ -1,18 +1,18 @@
 // ORA-04 : plateau SVG (DESIGN.md §8.1) — écran solo v2 (ORA-13). Fonctions pures → chaînes SVG, testables sans DOM.
-// Géométrie de la vue : une demi-unité du plateau vaut `UNIT` unités du `viewBox`, avec une marge d'une case (`PAD`) pour les
-// étiquettes de bord. À 360 px de large, une case (2 demi-unités) fait 36 px et une entrée (PAD) aussi : cibles ≥ 24 px.
+// Géométrie de la vue : une demi-unité du plateau vaut `UNIT` unités du `viewBox`, avec une marge d'une case et demie (`PAD`)
+// pour les étiquettes de bord et les marqueurs de laser (ORA-16 : cercle plus large en dehors de la grille, label lisible). À 360 px de large, une case (2 demi-unités) fait 36 px et une entrée (PAD) aussi : cibles ≥ 24 px.
 import { el, esc, svg } from '../../common/ui/svg.js';
 import { COLS, ROWS, WIDTH, HEIGHT, ENTRIES, cellName, parseEntry } from '../engine/coords.js';
 import { SHAPES, shapeOf, gemVertices, gemLines } from '../engine/gems.js';
 import { COLOR_LABELS, colorHex } from '../engine/colors.js';
 
 export const UNIT = 24;
-export const PAD = 2 * UNIT;
+export const PAD = 3 * UNIT;
 export const VIEW_W = 2 * PAD + WIDTH * UNIT;
 export const VIEW_H = 2 * PAD + HEIGHT * UNIT;
 const OUTLINE = '#4a4038';
 /** Couleur de remplissage des pièces (les deux blanches partagent la même teinte). */
-export const GEM_HEX = { rouge: '#d81f2a', jaune: '#f6a81c', bleu: '#2b6cb8', 'blanc-carre': '#ffffff', 'blanc-triangle': '#ffffff' };
+export const GEM_HEX = { rouge: '#d81f2a', jaune: '#f2d21b', bleu: '#2b6cb8', 'blanc-carre': '#ffffff', 'blanc-triangle': '#ffffff' };
 const f = (n) => String(Math.round(n * 100) / 100);
 
 /** Demi-unités du plateau → point du `viewBox`. */
@@ -27,7 +27,9 @@ export function entryTarget(from) {
   if (e.side === 'right') return { x: VIEW_W - PAD, y: PAD + e.index * c, w: PAD, h: c };
   return { x: 0, y: PAD + e.index * c, w: PAD, h: c };
 }
-const LABEL_POS = { top: [0.5, 0.55], right: [0.4, 0.5], bottom: [0.5, 0.5], left: [0.6, 0.5] };
+// Les étiquettes de bord se serrent contre la grille : le reste de la marge (côté extérieur) reste libre pour les
+// marqueurs de laser (ORA-16), qui ne recouvrent plus les étiquettes (17, E…).
+const LABEL_POS = { top: [0.5, 0.82], right: [0.18, 0.5], bottom: [0.5, 0.18], left: [0.82, 0.5] };
 
 /** Centre de l'étiquette d'un point d'entrée (marqueurs d'entrée/sortie de l'écran de jeu). */
 export const labelCenter = (from) => {

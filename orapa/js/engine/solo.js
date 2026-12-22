@@ -6,7 +6,7 @@
 import { mulberry32, seedState } from '../../common/engine/rng.js';
 import { parseCell } from './coords.js';
 import { gemColor } from './gems.js';
-import { NOTE_COLORS, checkColors } from './outline.js';
+import { NOTE_COLORS, checkColors, setNote } from './outline.js';
 import { cellContents, randomPlacement } from './placement.js';
 import { traceRay } from './rays.js';
 
@@ -106,9 +106,7 @@ export function applyAction(state, seat, raw) {
     const i = state.notes.findIndex((n) => n.cell === cell && n.color === color);
     const before = i < 0 ? 0 : state.notes[i].mask;
     if (before === mask) return { ok: true, state, events: [] }; // popup validée sans changement : pas un coup
-    const same = (n) => n.cell === cell && n.color === color;
-    const notes = i < 0 ? [...state.notes, { cell, color, mask }]
-      : mask === 0 ? state.notes.filter((n) => !same(n)) : state.notes.map((n, k) => (k === i ? { cell, color, mask } : n));
+    const notes = setNote(state.notes, cell, color, mask); // arêtes partagées : le côté posé apparaît sur la case voisine
     const s = { ...state, notes, history: [...state.history, { cell, color, before, after: mask }], moves: state.moves + 1 };
     return afterMove(s, [{ type: 'note', cell, color, mask, moves: s.moves }]);
   }
@@ -116,10 +114,7 @@ export function applyAction(state, seat, raw) {
     const last = state.history[state.history.length - 1];
     if (!last) return fail('empty-history');
     if (state.locked[last.color]) return fail('locked');
-    const same = (n) => n.cell === last.cell && n.color === last.color;
-    const notes = last.before === 0 ? state.notes.filter((n) => !same(n))
-      : state.notes.some(same) ? state.notes.map((n) => (same(n) ? { ...n, mask: last.before } : n))
-        : [...state.notes, { cell: last.cell, color: last.color, mask: last.before }];
+    const notes = setNote(state.notes, last.cell, last.color, last.before);
     return { ok: true, state: { ...state, notes, history: state.history.slice(0, -1), moves: state.moves - 1 }, events: [] };
   }
   // reveal : « Voir la solution », fin comparative (pas une défaite)
