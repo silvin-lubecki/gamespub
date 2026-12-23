@@ -22,7 +22,7 @@ export const settingsHtml = (settings) => `<fieldset class="ora-settings"><legen
 export const game = {
   id: 'orapa',
   title: 'Orapa Mine',
-  protocolVersion: 3, // ORA-13: solo engine (state v2); a v1 duel cache is refused ("version")
+  protocolVersion: 4, // ORA-13: solo engine (state v2); a v1 duel cache is refused ("version")
   seats: { min: 1, max: 1, counts: [1], default: 1 }, // no room, no hotseat
   levels: [{ id: 'solo', label: 'Solo' }], // inert (no AI seat); assertGame requires a non-empty list
   defaultLevel: 'solo',

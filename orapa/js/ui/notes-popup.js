@@ -96,11 +96,13 @@ export function hitPolygons(size) {
 const polyD = (rings) => rings.map((pts) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')} Z`).join('');
 /** La grande case de la popup : 6 boutons-traits (cibles larges), `aria-pressed` selon le brouillon. Chaque trait dessiné
  * (posé ou verrouillé) est doublé d'un liseré d'encre sous la couleur (ORA-16) : jamais de trait blanc posé sur fond clair. */
-export function bigCellHtml(mask, color, { readonly = false, cell = 'A1' } = {}) {
+export function bigCellHtml(mask, color, { readonly = false, cell = 'A1', fixed = 0 } = {}) {
   const size = 180, h = size / 2;
   const hit = hitPolygons(size);
   // `aria-pressed` en clair : `el()` sérialise les booléens nus.
-  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${strokeLabel(cell, k)}"><path d="${polyD(hit[k])}" class="ora-bit-hit"></path><path d="${strokeD(k, size)}" class="ora-bit-casing"></path><path d="${strokeD(k, size)}" class="ora-bit-stroke"></path></g>`;
+  // ORA-18 : `fixed` = traits posés par une forme sur cette case — enfoncés, non actionnables (retirer la forme les enlève).
+  const isFixed = (k) => (fixed & STROKE_BITS[k]) !== 0;
+  const btn = (k) => `<g class="ora-bit${isFixed(k) ? ' is-fixed' : ''}" role="button"${readonly || isFixed(k) ? '' : ' tabindex="0"'}${isFixed(k) ? '' : ` data-bit="${k}"`} aria-pressed="${isFixed(k) || (mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${strokeLabel(cell, k)}${isFixed(k) ? ' posé par une forme' : ''}"${isFixed(k) ? ' aria-disabled="true"' : ''}><path d="${polyD(hit[k])}" class="ora-bit-hit"></path><path d="${strokeD(k, size)}" class="ora-bit-casing"></path><path d="${strokeD(k, size)}" class="ora-bit-stroke"></path></g>`;
   return `<svg viewBox="-20 -20 ${size + 40} ${size + 40}" class="ora-big-cell${readonly ? ' is-locked' : ''}" style="--note:${NOTE_HEX[color] ?? '#000'}" role="group" aria-label="Traits notés sur la case"><rect x="0" y="0" width="${size}" height="${size}" class="ora-bit-cell"></rect>${STROKES.map(btn).join('')}<circle cx="${h}" cy="${h}" r="4" class="ora-bit-dot" aria-hidden="true"></circle></svg>`;
 }
 
@@ -111,7 +113,7 @@ const chip = (cfg, color, attrs) => `<button type="button" class="ora-cfg" data-
  * configurations déjà dans la note (touche = retire), autres couleurs notées sur la case, Effacer / Annuler / Valider.
  * `readonly` : couleur verrouillée (H-ORA-13), rien ne se modifie.
  */
-export function popupHtml({ cell, color, mask, initial, readonly = false, notesOnCell = [], locked = {} }) {
+export function popupHtml({ cell, color, mask, initial, readonly = false, notesOnCell = [], locked = {}, fixed = 0 }) {
   const all = configurations(color);
   const withLabel = (cfg) => ({ ...cfg, label: labelsOf(cell, cfg.strokes) });
   const free = readonly ? [] : possibleConfigs(color, cell).map((m) => ({ mask: m, strokes: strokesOf(m) })).filter((cfg) => !contains(mask, cfg.mask)).map(withLabel);
@@ -127,7 +129,8 @@ export function popupHtml({ cell, color, mask, initial, readonly = false, notesO
   return `<div class="ora-popup-backdrop"><div class="ora-popup" role="dialog" aria-modal="true" aria-label="Notes ${esc(name)} en ${esc(cell)}" data-popup="${esc(cell)} ${esc(color)}">
   <p class="ora-popup-title">Notes <b class="ora-popup-color" style="--note:${NOTE_HEX[color]}">${esc(name)}</b> en ${esc(cell)}${readonly ? ' <span class="ora-lock">🔒 verrouillée</span>' : ''}</p>
   ${palette}
-  ${bigCellHtml(mask, color, { readonly, cell })}
+  ${bigCellHtml(mask, color, { readonly, cell, fixed })}
+  ${fixed ? `<p class="ora-popup-hint">Traits posés par une forme : retirez-la dans la palette pour les enlever.</p>` : ''}
   <div class="ora-popup-chips" data-chips="possible">${readonly ? '' : hint(free.length ? 'Configurations possibles pas encore notées — touchez pour ajouter :' : 'Toutes les configurations possibles sont notées.')}
     ${chips(free, (c) => `style="--note:${NOTE_HEX[color]}" aria-pressed="false" title="Ajouter ${c.label}"`)}</div>
   <div class="ora-popup-chips" data-chips="taken">${hint(taken.length ? (readonly ? 'Configurations notées :' : 'Configurations dans la note — touchez pour retirer :') : '')}

@@ -47,6 +47,7 @@ const PRECACHE = [
   './js/ui/board-svg.js',
   './js/ui/highscores.js',
   './js/ui/notes-popup.js',
+  './js/ui/pieces.js',
   './js/ui/solo-screen.js',
   './js/version.js',
   './manifest.json',

@@ -7,23 +7,26 @@
 // nom (jamais `prompt()`), deux top 10 par mode sur l'écran de fin et panneau « Meilleurs scores » en jeu.
 // validée qui change (H-ORA-12). Le mode facile remplit les couleurs verrouillées (H-ORA-13, `lockedGems` de la vue moteur).
 import { engine, parseAction } from '../engine/solo.js';
+import { SHAPES, gemColor } from '../engine/gems.js';
 
 /** Au-dessus de cette largeur (px) : deux colonnes et journal latéral ; en dessous (téléphone) : journal sous le plateau. */
 export const WIDE_QUERY = '(min-width: 700px)';
 /** Teinte d'une réponse, en masque : la vue et le journal portent l'identifiant (`'rouge'`, `'transparent'`), le SVG le masque. */
 export const asMask = (color) => (typeof color === 'number' ? color : Math.max(0, COLORS.indexOf(color)));
-import { NOTE_COLORS, STROKES, STROKE_BITS, strokeSegment, segmentKey, parseSegmentKey, diff } from '../engine/outline.js';
+import { NOTE_COLORS, STROKES, STROKE_BITS, strokeSegment, segmentKey, parseSegmentKey, diff, mergeNotes } from '../engine/outline.js';
 import { COLORS, COLOR_LABELS, colorHex } from '../engine/colors.js';
 import { parseEntry } from '../engine/coords.js';
 import { esc, el } from '../../common/ui/svg.js';
 import { boardSvg, toView, entryTarget, VIEW_W, VIEW_H, colorLegendHtml } from './board-svg.js';
 import { NOTE_HEX, NOTE_LABELS, popupHtml, toggleStroke } from './notes-popup.js';
 import { createHighscores, formatTime, scoresHtml } from './highscores.js';
+import { palettePiecesHtml, piecesHitSvg, previewSvg, snapPiece, rotateInPlace, grabOffset, dropAction, cellUnder, firstCell, clientToBoard, ghostHtml, ghostBox, DRAG_THRESHOLD, PIECE_LABELS } from './pieces.js';
 
 export const MODE_LABELS = { facile: 'Facile', normal: 'Normal' };
 const ERRORS = { locked: 'Couleur verrouillée : ce contour est exact.', 'bad-action': 'Action refusée.' };
 export const REVEAL_WARNING = 'Voir la solution ? La partie s’arrête et vos notes sont comparées à la mine.';
 const noteLabel = (c) => NOTE_LABELS[c] ?? c;
+const pieceNotesOf = (v) => mergeNotes([], v.pieces ?? []); // ORA-18 : contours des formes seules
 
 const f = (n) => Number(n.toFixed(2));
 
@@ -136,7 +139,7 @@ export const renderSoloEnd = (view, _ctx = null, data = null) => {
   const swatch = (cls, text) => `<li><svg class="ora-swatch" viewBox="0 0 40 14" aria-hidden="true"><line x1="4" y1="7" x2="36" y2="7" class="${cls}" style="--note:#4a4038"/></svg><span>${text}</span></li>`;
   const legend = [swatch('ora-end-solution', 'trait plein : la solution'), swatch('ora-end-player', 'pointillés : mes déductions'),
     swatch('ora-diff-line is-missing', 'trait manquant'), swatch('ora-diff-line is-extra', 'trait en trop'), swatch('ora-diff-line is-wrong', 'bonne place, fausse couleur')].join('');
-  const board = `<figure class="ora-end-board">${boardSvg({ gems: view.board ?? [], label: 'Plateau : la solution en traits pleins, mes déductions en pointillés', extraSvg: notesSvg(view.notes) + diffSvg(d) })}</figure>`;
+  const board = `<figure class="ora-end-board">${boardSvg({ gems: view.board ?? [], label: 'Plateau : la solution en traits pleins, mes déductions en pointillés', extraSvg: notesSvg(mergeNotes(view.notes ?? [], view.pieces ?? [])) + diffSvg(d) })}</figure>`;
   return `<div class="orapa"><section class="ora-end"><h2>${title}</h2><p>${sub}</p><ul class="ora-end-legend">${legend}</ul><div class="ora-end-boards">${board}</div>${scores}
   <p class="ora-end-actions"><button type="button" class="btn secondary" data-act="quit">Quitter</button></p></section></div>`;
 };
@@ -150,6 +153,8 @@ automatiquement quand les quatre contours sont exacts (<b>H-ORA-10</b>).</p>
 <ul>
   <li>Les rayons sont <b>gratuits</b> (<b>H-ORA-11</b>) ; seules comptent les notes validées qui changent (<b>H-ORA-12</b>).</li>
   <li>En mode <b>Facile</b>, une couleur au contour exact se <b>verrouille</b> et se dessine remplie (<b>H-ORA-13</b>).</li>
+  <li><b>Glissez les formes</b> de la palette sur le plateau pour les poser, touchez-les pour les tourner : leur contour compte
+  comme des notes, un coup par case de contour changée (<b>H-ORA-14</b>).</li>
   <li><b>Voir la solution</b> (confirmé) arrête la partie : vos déductions sont comparées à la mine, les écarts sont marqués.</li>
 </ul>
 <h3>Couleurs des rayons</h3>
@@ -170,16 +175,28 @@ export function mountSoloGame(el, controller, ctx, opts = {}) {
   let popup = null; // brouillon : { cell, color, mask, initial, readonly }
   let scoreAsk = null; // ORA-17 : fin gagnée qui qualifie, demande de nom : { view, mode, result, kinds, name, ranks, done }
   let scoresOpen = false; // ORA-17 : panneau « Meilleurs scores » ouvert en jeu
+  let orients = {}; // ORA-18 : orientation courante de chaque forme de la palette (tourner avant de poser)
+  let drag = null; // ORA-18 : glissement en cours { pointerId, id, o, from, grab, startX, startY, moved, preview, overPalette, touch }
+  let ghost = null; // fantôme de glissement, sur `body` (hors de root, réécrit à chaque rendu)
+  let swallowClick = false; // le clic qui suit un geste de forme est avalé (remis à zéro au pointerdown suivant)
+  const rectOf = opts.rectOf ?? ((e) => e.getBoundingClientRect()); // géométrie : injectée par les tests (DOM factice sans layout)
+  const boardEl = () => root.querySelector('.ora-board-svg');
+  const pointerBoard = (e) => { const b = boardEl(); const r = b ? rectOf(b) : null; return r ? clientToBoard(r, e.clientX, e.clientY) : null; };
+  const overPalette = (e) => { const p = root.querySelector('.ora-pieces'); if (!p) return false; const r = rectOf(p); return !!r && e.clientX >= r.left && e.clientX <= r.left + r.width && e.clientY >= r.top && e.clientY <= r.top + r.height; };
   let result = null; // ORA-17 : { timeSec, lasers, ranks, name } de la partie gagnée, transmise à l'écran de fin
 
   const playHtml = (v) => {
-    const notesOnCell = popup ? v.notes.filter((n) => n.cell === popup.cell) : [];
+    const merged = mergeNotes(v.notes, v.pieces ?? []); // ORA-18 : notes manuelles ⊕ contours des formes posées
+    const notesOnCell = popup ? merged.filter((n) => n.cell === popup.cell) : [];
+    const fixed = popup ? (mergeNotes([], v.pieces ?? []).find((n) => n.cell === popup.cell && n.color === popup.color)?.mask ?? 0) : 0;
+    const preview = drag?.moved ? drag.preview : null;
     return `<div class="ora-play ora-solo${media?.matches ? ' is-wide' : ''}" data-moves="${v.moves}">${bannerHtml(v)}
     <div class="ora-solo-actions">
     ${paletteHtml(v, active)}
-    <div class="ora-solo-undo"><button type="button" class="btn secondary" data-act="undo"${v.moves > 0 ? '' : ' disabled'}>Annuler la note</button><button type="button" class="btn secondary" data-act="reveal">Voir la solution</button><button type="button" class="btn secondary" data-act="scores">Meilleurs scores</button></div></div>
-    <div class="ora-solo-board">${boardSvg({ gems: v.lockedGems ?? [], label: 'Plateau : mes notes', extraSvg: markersSvg(v.rays) + notesSvg(v.notes), pickEntries: true, pickCells: true })}</div>
-    <div class="ora-solo-side">${journalHtml(v)}</div>${popup ? popupHtml({ ...popup, notesOnCell, locked: v.locked }) : ''}${scoresOpen ? scoresPanelHtml(v) : ''}</div>`;
+    <div class="ora-solo-undo"><button type="button" class="btn secondary" data-act="undo"${v.moves > 0 ? '' : ' disabled'}>Annuler</button><button type="button" class="btn secondary" data-act="reveal">Voir la solution</button><button type="button" class="btn secondary" data-act="scores">Meilleurs scores</button></div></div>
+    ${palettePiecesHtml(v, orients, { removing: !!(drag?.moved && drag.overPalette) })}
+    <div class="ora-solo-board">${boardSvg({ gems: v.lockedGems ?? [], label: 'Plateau : mes notes', extraSvg: markersSvg(v.rays) + piecesHitSvg(v.pieces, v.locked) + notesSvg(merged) + (preview ? previewSvg(preview) : ''), pickEntries: true, pickCells: true })}</div>
+    <div class="ora-solo-side">${journalHtml(v)}</div>${popup ? popupHtml({ ...popup, notesOnCell, locked: v.locked, fixed }) : ''}${scoresOpen ? scoresPanelHtml(v) : ''}</div>`;
   };
 
   /** Panneau « Meilleurs scores » (ORA-17) : les deux top 10 du mode courant, sur le fond de la popup de notes. */
@@ -306,8 +323,77 @@ export function mountSoloGame(el, controller, ctx, opts = {}) {
     return send({ type: 'note', cell: p.cell, color: p.color, mask: p.mask }).then((r) => { if (r && r.ok === false) ctx.toast(ERRORS[r.error] ?? 'Note refusée.'); render(controller.getView()); });
   };
 
+  // ORA-18 : formes — Pointer Events sur root (souris, doigt, stylet). Glisser = poser / déplacer / retirer, toucher = tourner
+  // (palette) ou popup (forme posée). Le plateau est réécrit pendant le geste : la capture est sur `root`, jamais sur une cible.
+  const endDrag = () => { drag = null; ghost?.remove(); ghost = null; };
+  /** Toucher une forme (palette ou posée) : quart de tour (15 orientations, pas de miroir). */
+  const rotate = (id) => {
+    const placed = view.pieces.find((p) => p.id === id) ?? null;
+    const n = SHAPES[id].orients.length;
+    const next = placed ? rotateInPlace(placed) : { o: ((orients[id] ?? 0) + 1) % n };
+    orients = { ...orients, [id]: next.o };
+    if (!placed) { if (n === 1) ctx.toast(`Le ${PIECE_LABELS[id].toLowerCase()} est identique dans toutes ses orientations.`); else render(controller.getView()); return Promise.resolve(); }
+    return send({ type: 'piece', id, o: next.o, x: next.x, y: next.y });
+  };
+  const onPointerDown = (e) => {
+    swallowClick = false;
+    if (drag || (e.button !== undefined && e.button !== 0) || view?.phase !== 'play' || popup || scoresOpen || scoreAsk) return;
+    const t = e.target.closest?.('[data-piece-drag]');
+    const id = t?.dataset.piece;
+    if (!t || !SHAPES[id] || view.locked[gemColor({ id })] === true) return;
+    const from = t.hasAttribute('data-piece-palette') ? null : view.pieces.find((p) => p.id === id) ?? null;
+    const o = from ? from.o : (orients[id] ?? 0);
+    const pt = pointerBoard(e);
+    drag = { pointerId: e.pointerId, id, o, from, grab: grabOffset(id, o, from, pt?.[0], pt?.[1]), startX: e.clientX, startY: e.clientY, moved: false, preview: null, overPalette: false, touch: e.pointerType === 'touch' };
+    try { root.setPointerCapture?.(e.pointerId); } catch { /* pas de capture : le geste suit quand même */ }
+  };
+  const dragUnit = () => (rectOf(boardEl()).width / VIEW_W) * UNIT; // px par demi-case du plateau rendu
+  const onPointerMove = (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      doc.body.insertAdjacentHTML?.('beforeend', ghostHtml(drag.id, drag.o, dragUnit()));
+      ghost = doc.body.querySelector('[data-drag-ghost]');
+    }
+    if (ghost) Object.assign(ghost.style, ghostBox(drag, e.clientX, e.clientY, dragUnit(), drag.touch));
+    const pt = pointerBoard(e);
+    const preview = pt ? snapPiece(drag.id, drag.o, pt[0], pt[1], drag.grab) : null;
+    const over = overPalette(e);
+    if ((preview?.x ?? null) !== (drag.preview?.x ?? null) || (preview?.y ?? null) !== (drag.preview?.y ?? null) || over !== drag.overPalette) {
+      drag.preview = preview; drag.overPalette = over; render(controller.getView());
+    }
+  };
+  const onPointerUp = async (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    endDrag();
+    swallowClick = true; // le clic de compatibilité qui suit ne doit rien faire
+    if (!d.moved) { // toucher simple
+      if (!d.from) return rotate(d.id);
+      const c = cellUnder(...(pointerBoard(e) ?? [NaN, NaN]));
+      if (c) openPopup(c);
+      render(controller.getView());
+      return;
+    }
+    const action = dropAction({ id: d.id, o: d.o, preview: d.preview, overPalette: d.overPalette });
+    if (action?.type === 'piece') orients = { ...orients, [d.id]: d.o };
+    if (action) await send(action);
+    if (view.phase === 'play') render(controller.getView());
+  };
+  const onPointerCancel = (e) => { if (drag && e.pointerId === drag.pointerId) { endDrag(); render(controller.getView()); } };
+
   const onClick = async (e) => {
     if (scoreAsk) { onScoreAsk(e); return; }
+    if (swallowClick) { swallowClick = false; return; } // ORA-18 : clic suivant un geste de forme
+    if (view?.phase === 'play' && !popup && !scoresOpen) {
+      const pieceBtn = e.target.closest?.('[data-piece-palette]');
+      if (pieceBtn && !view.locked[gemColor({ id: pieceBtn.dataset.piecePalette })]) return rotate(pieceBtn.dataset.piecePalette); // clavier : Entrée sur le bouton
+      const rm = e.target.closest?.('[data-piece-remove]');
+      if (rm) return send({ type: 'piece-remove', id: rm.dataset.pieceRemove });
+    }
+    const hit = e.target.closest?.('[data-piece-drag]'); // ORA-18 : toucher une forme posée → popup
+    if (hit && !hit.hasAttribute('data-piece-palette')) { const c = firstCell(view.pieces.find((p) => p.id === hit.dataset.piece)); if (c) return openPopup(c); }
     if (popup) { onPopup(e); return; }
     const act = e.target.closest?.('[data-act]')?.dataset.act;
     if (act === 'scores' && view?.phase === 'play') return openScores(); // ORA-17
@@ -330,6 +416,9 @@ export function mountSoloGame(el, controller, ctx, opts = {}) {
       return;
     }
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    const piece = e.target.closest?.('[data-piece-drag]');
+    if (piece && piece.hasAttribute('data-piece-palette')) { e.preventDefault(); rotate(e.target.dataset.piece); return; } // Entrée sur la palette : tourner
+    if (piece) { e.preventDefault(); const c = firstCell(view.pieces.find((p) => p.id === piece.dataset.piece)); if (c) openPopup(c); return; } // ORA-18 : popup de sa première case
     const t = e.target.closest?.('[data-cell],[data-from]');
     if (t) { e.preventDefault(); onTarget(t); }
   };
@@ -337,19 +426,21 @@ export function mountSoloGame(el, controller, ctx, opts = {}) {
 
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKey);
+  for (const [t, fn] of [['pointerdown', onPointerDown], ['pointermove', onPointerMove], ['pointerup', onPointerUp], ['pointercancel', onPointerCancel]]) root.addEventListener(t, fn); // ORA-18
   root.addEventListener('submit', (e) => { if (scoreAsk) onScoreAsk(e); }); // ORA-17 : Entrée dans le champ de nom
   media?.addEventListener?.('change', onMedia);
   const off = controller.onChange((v) => render(v));
   render(controller.getView());
   return {
     /** Écart notes / solution, transmis à l'écran de fin par la coquille avant le démontage. */
-    endData: () => (view?.phase === 'over' && view.board ? { diff: diff(view.notes, view.board), ...(result ? { timeSec: result.timeSec, ranks: result.ranks ?? {}, scores: hs.available ? { time: hs.board(view.mode, 'time'), lasers: hs.board(view.mode, 'lasers') } : null } : {}) } : {}), // ORA-17
+    endData: () => (view?.phase === 'over' && view.board ? { diff: diff(mergeNotes(view.notes, view.pieces ?? []), view.board), ...(result ? { timeSec: result.timeSec, ranks: result.ranks ?? {}, scores: hs.available ? { time: hs.board(view.mode, 'time'), lasers: hs.board(view.mode, 'lasers') } : null } : {}) } : {}), // ORA-17
     /** Historique (ORA-14) : `popstate` renvoie l'intention du panneau ouvert, ou ferme la popup encore ouverte. */
     openPanel: (intent) => {
       if (intent?.panel === 'scores') { if (view?.phase === 'play' && !popup) { scoresOpen = true; render(controller.getView()); } return; } // ORA-17
       if (view?.phase !== 'play' || typeof intent?.cell !== 'string') return; active = intent.color ?? active; openPopup(intent.cell, false);
     },
     closePanel: () => { if (scoreAsk) skipScore(); else if (popup) closePopup(); else if (scoresOpen) closeScores(); },
-    dispose() { off(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey); media?.removeEventListener?.('change', onMedia); root.remove(); },
+    dispose() { endDrag(); off(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onKey);
+      for (const [t, fn] of [['pointerdown', onPointerDown], ['pointermove', onPointerMove], ['pointerup', onPointerUp], ['pointercancel', onPointerCancel]]) root.removeEventListener(t, fn); media?.removeEventListener?.('change', onMedia); root.remove(); },
   };
 }
