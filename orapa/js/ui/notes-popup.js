@@ -1,6 +1,6 @@
 // ORA-13 : popup de configuration des notes (DESIGN.md §4, §10.3). Fonctions pures : le montage est dans solo-screen.js.
 // Une configuration = masque de traits (§4) d'une gemme de cette couleur autour d'une case ; la popup n'y limite pas les notes (§4.1).
-import { STROKES, STROKE_BITS, NOTE_COLORS, gemOutline } from '../engine/outline.js';
+import { STROKES, STROKE_BITS, NOTE_COLORS, gemOutline, sharedEdge } from '../engine/outline.js';
 import { SHAPES, GEMS, gemColor } from '../engine/gems.js';
 import { COLS, ROWS, parseCell } from '../engine/coords.js';
 import { GEM_HEX } from './board-svg.js';
@@ -9,6 +9,16 @@ import { esc, el } from '../../common/ui/svg.js';
 export const NOTE_HEX = Object.fromEntries(NOTE_COLORS.map((c) => [c, c === 'blanc' ? GEM_HEX['blanc-carre'] : GEM_HEX[c]]));
 export const NOTE_LABELS = { rouge: 'rouge', jaune: 'jaune', bleu: 'bleu', blanc: 'blanc' };
 export const STROKE_LABELS = { t: 'haut', r: 'droite', b: 'bas', l: 'gauche', d1: 'diagonale \\', d2: 'diagonale /' };
+
+const OPPOSITE_LABEL = { t: 'bas', r: 'droite', b: 'bas', l: 'droite' }; // côté canonique d'une arête partagée : `b`/`r` de la case d'en haut / de gauche
+
+/** Nom du trait `stroke` de la case `cell`, tel que le joueur le lit : une arête partagée (ORA-16) porte le même nom depuis
+ * ses deux cases — « bas » de la case du dessus, « droite » de la case de gauche ; bords du plateau et diagonales : côté propre. */
+export function strokeLabel(cell, stroke) {
+  return sharedEdge(cell, stroke) ? OPPOSITE_LABEL[stroke] : STROKE_LABELS[stroke];
+}
+
+const labelsOf = (cell, strokes) => strokes.map((s) => strokeLabel(cell, s)).join(' + ');
 
 /** Les traits d'un masque, dans l'ordre t r b l d1 d2. */
 export const strokesOf = (mask) => STROKES.filter((s) => (mask & STROKE_BITS[s]) !== 0);
@@ -86,15 +96,15 @@ export function hitPolygons(size) {
 const polyD = (rings) => rings.map((pts) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')} Z`).join('');
 /** La grande case de la popup : 6 boutons-traits (cibles larges), `aria-pressed` selon le brouillon. Chaque trait dessiné
  * (posé ou verrouillé) est doublé d'un liseré d'encre sous la couleur (ORA-16) : jamais de trait blanc posé sur fond clair. */
-export function bigCellHtml(mask, color, { readonly = false } = {}) {
+export function bigCellHtml(mask, color, { readonly = false, cell = 'A1' } = {}) {
   const size = 180, h = size / 2;
   const hit = hitPolygons(size);
   // `aria-pressed` en clair : `el()` sérialise les booléens nus.
-  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${STROKE_LABELS[k]}"><path d="${polyD(hit[k])}" class="ora-bit-hit"></path><path d="${strokeD(k, size)}" class="ora-bit-casing"></path><path d="${strokeD(k, size)}" class="ora-bit-stroke"></path></g>`;
+  const btn = (k) => `<g class="ora-bit" role="button"${readonly ? '' : ' tabindex="0"'} data-bit="${k}" aria-pressed="${(mask & STROKE_BITS[k]) !== 0}" aria-label="Trait ${strokeLabel(cell, k)}"><path d="${polyD(hit[k])}" class="ora-bit-hit"></path><path d="${strokeD(k, size)}" class="ora-bit-casing"></path><path d="${strokeD(k, size)}" class="ora-bit-stroke"></path></g>`;
   return `<svg viewBox="-20 -20 ${size + 40} ${size + 40}" class="ora-big-cell${readonly ? ' is-locked' : ''}" style="--note:${NOTE_HEX[color] ?? '#000'}" role="group" aria-label="Traits notés sur la case"><rect x="0" y="0" width="${size}" height="${size}" class="ora-bit-cell"></rect>${STROKES.map(btn).join('')}<circle cx="${h}" cy="${h}" r="4" class="ora-bit-dot" aria-hidden="true"></circle></svg>`;
 }
 
-const chip = (cfg, color, attrs) => `<button type="button" class="ora-cfg" data-cfg="${cfg.mask}" ${attrs}>${maskSvg(cfg.mask, color)}<span class="sr-only">${cfg.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}</span></button>`;
+const chip = (cfg, color, attrs) => `<button type="button" class="ora-cfg" data-cfg="${cfg.mask}" ${attrs}>${maskSvg(cfg.mask, color)}<span class="sr-only">${cfg.label}</span></button>`;
 
 /**
  * Markup de la popup (DESIGN.md §10.3) : grande case à 6 boutons, configurations possibles pas encore prises (touche = ajoute),
@@ -103,8 +113,9 @@ const chip = (cfg, color, attrs) => `<button type="button" class="ora-cfg" data-
  */
 export function popupHtml({ cell, color, mask, initial, readonly = false, notesOnCell = [], locked = {} }) {
   const all = configurations(color);
-  const free = readonly ? [] : possibleConfigs(color, cell).map((m) => ({ mask: m, strokes: strokesOf(m) })).filter((cfg) => !contains(mask, cfg.mask));
-  const taken = configsIn(mask, all);
+  const withLabel = (cfg) => ({ ...cfg, label: labelsOf(cell, cfg.strokes) });
+  const free = readonly ? [] : possibleConfigs(color, cell).map((m) => ({ mask: m, strokes: strokesOf(m) })).filter((cfg) => !contains(mask, cfg.mask)).map(withLabel);
+  const taken = configsIn(mask, all).map(withLabel);
   const others = NOTE_COLORS.filter((c) => c !== color && notesOnCell.some((n) => n.color === c));
   const name = NOTE_LABELS[color] ?? color;
   // Palette dans la popup (ORA-16) : la couleur active se change ici, sans fermer ni annuler ; une couleur verrouillée
@@ -116,11 +127,11 @@ export function popupHtml({ cell, color, mask, initial, readonly = false, notesO
   return `<div class="ora-popup-backdrop"><div class="ora-popup" role="dialog" aria-modal="true" aria-label="Notes ${esc(name)} en ${esc(cell)}" data-popup="${esc(cell)} ${esc(color)}">
   <p class="ora-popup-title">Notes <b class="ora-popup-color" style="--note:${NOTE_HEX[color]}">${esc(name)}</b> en ${esc(cell)}${readonly ? ' <span class="ora-lock">🔒 verrouillée</span>' : ''}</p>
   ${palette}
-  ${bigCellHtml(mask, color, { readonly })}
+  ${bigCellHtml(mask, color, { readonly, cell })}
   <div class="ora-popup-chips" data-chips="possible">${readonly ? '' : hint(free.length ? 'Configurations possibles pas encore notées — touchez pour ajouter :' : 'Toutes les configurations possibles sont notées.')}
-    ${chips(free, (c) => `style="--note:${NOTE_HEX[color]}" aria-pressed="false" title="Ajouter ${c.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}"`)}</div>
+    ${chips(free, (c) => `style="--note:${NOTE_HEX[color]}" aria-pressed="false" title="Ajouter ${c.label}"`)}</div>
   <div class="ora-popup-chips" data-chips="taken">${hint(taken.length ? (readonly ? 'Configurations notées :' : 'Configurations dans la note — touchez pour retirer :') : '')}
-    ${chips(taken, (c) => (readonly ? 'disabled' : `data-cfg-taken="1" aria-pressed="true" title="Retirer ${c.strokes.map((s) => STROKE_LABELS[s]).join(' + ')}"`))}</div>
+    ${chips(taken, (c) => (readonly ? 'disabled' : `data-cfg-taken="1" aria-pressed="true" title="Retirer ${c.label}"`))}</div>
   <div class="ora-popup-chips" data-chips="others">${hint(others.length ? 'Autres couleurs sur cette case :' : '')}
     ${others.map((c) => `<button type="button" class="ora-chip" data-popup-color="${c}" style="--note:${NOTE_HEX[c]}">${esc(NOTE_LABELS[c])}</button>`).join('')}</div>
   <div class="dialog-actions">

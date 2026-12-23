@@ -90,10 +90,12 @@ export function markersSvg(rays) {
 /** « n lasers envoyés » (compteur `questions` du moteur : rayons et questions de case). */
 export const lasersSent = (n) => `${n} laser${n > 1 ? 's' : ''} envoyé${n > 1 ? 's' : ''}`;
 
-/** Journal (DESIGN.md §10.2) : les lasers envoyés dans l'ordre du moteur, toujours visible (pas de pliage) ; numéro = marqueur du plateau. */
+/** Journal (DESIGN.md §10.2) : les lasers envoyés du plus récent au plus ancien (ORA-16), toujours visible (pas de pliage) ;
+ * numéro = marqueur du plateau (ordre du moteur), `data-last` = dernier envoyé. */
 export function journalHtml(view) {
   const rays = view.log.filter((e) => e.type === 'ray');
-  const lines = rays.map((e, i) => `<li${i === rays.length - 1 ? ' data-last' : ''}>Laser ${i + 1} depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
+  const lines = rays.map((e, i) => ({ e, i })).reverse()
+    .map(({ e, i }) => `<li${i === rays.length - 1 ? ' data-last' : ''}>Laser ${i + 1} depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
   return `<section class="ora-journal" data-journal aria-label="Lasers envoyés"><h3 class="ora-journal-title">Lasers envoyés (${rays.length})</h3>${lines.length ? `<ol class="ora-log">${lines.join('')}</ol>` : '<p class="ora-journal-empty">Aucun laser envoyé pour l’instant.</p>'}</section>`;
 }
 
