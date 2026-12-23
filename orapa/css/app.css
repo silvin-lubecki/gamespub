@@ -133,3 +133,28 @@
 .ora-score-form label { font-weight: 600; }
 .ora-score-form input { font: inherit; padding: 0.5rem 0.7rem; border: 2px solid #d9d2c3; border-radius: 0.5rem; background: var(--ora-paper, #fbf7ee); color: var(--ora-ink); min-height: 2.75rem; box-sizing: border-box; }
 .ora-score-form input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--ora-ink); }
+
+/* ORA-18 : formes à poser — palette au-dessus du plateau, formes posées, glisser-déposer (DESIGN.md §17.5–17.7) */
+.ora-pieces { display: flex; gap: 0.5rem; margin: 0.35rem 0 0.15rem; flex-wrap: wrap; align-items: center; }
+.ora-pieces.is-remove { outline: 2px dashed #b0473a; outline-offset: 4px; border-radius: 0.5rem; }
+.ora-piece-slot { position: relative; }
+.ora-piece-btn { position: relative; min-width: 3.5rem; min-height: 3.5rem; border: 2px solid #d9d2c3; border-radius: 0.5rem; background: #fffdf6; cursor: grab; display: inline-flex; align-items: center; justify-content: center; touch-action: none; }
+.ora-piece-btn:active { cursor: grabbing; }
+.ora-piece-btn.is-placed { background: #f4ecdb; }
+.ora-piece-btn[data-locked], .ora-piece-btn:disabled { cursor: default; opacity: 0.75; }
+.ora-piece-dot { position: absolute; right: -0.35rem; bottom: -0.35rem; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--ora-ink); }
+.ora-piece-shape { display: block; }
+.ora-piece-face { fill: var(--note); fill-opacity: 0.16; stroke: var(--note); stroke-width: 0.4; }
+.ora-piece-shape.is-blanc .ora-piece-face { stroke: #4a4038; stroke-opacity: 0.7; }
+.ora-piece-line { stroke: var(--note); stroke-width: 0.35; stroke-dasharray: 0.6 0.5; fill: none; }
+.ora-piece-remove { position: absolute; right: -0.45rem; top: -0.45rem; min-width: 1.4rem; height: 1.4rem; border-radius: 50%; border: none; background: var(--ora-ink); color: #fff; font-size: 0.9rem; font-weight: 700; line-height: 1.4rem; cursor: pointer; padding: 0; }
+.ora-pieces-hint { margin: 0 0 0.4rem; font-size: 0.85rem; color: #6d6455; }
+.ora-pieces-layer .ora-piece-hit { fill: var(--note); fill-opacity: 0.16; stroke: var(--note); stroke-width: 0.4; pointer-events: visiblePainted; cursor: grab; }
+.ora-pieces-layer .ora-piece-hit.is-blanc { stroke: #4a4038; stroke-opacity: 0.7; }
+.ora-pieces-layer .ora-piece-hit.is-locked { cursor: default; fill-opacity: 0.3; }
+.ora-piece-preview { fill: var(--note); fill-opacity: 0.08; stroke: var(--note); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.ora-piece-preview.is-blanc { stroke: #4a4038; }
+.ora-drag-ghost { position: fixed; z-index: 100; pointer-events: none; opacity: 0.9; }
+.ora-drag-ghost .ora-piece-face { fill-opacity: 0.3; }
+.ora-bit.is-fixed .ora-bit-stroke { stroke: var(--note); stroke-width: 6; stroke-opacity: 1; }
+.ora-bit.is-fixed .ora-bit-hit { pointer-events: none; }

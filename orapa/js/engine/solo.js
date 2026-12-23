@@ -2,15 +2,17 @@
 // de la mine). Pas de tour, pas de chronomètre : le joueur interroge gratuitement puis note des contours ; la solution est
 // acceptée automatiquement à l'égalité des quatre contours (H-ORA-10). Un coup = une note modifiée (H-ORA-12). Mode facile :
 // couleur au contour exact verrouillée (H-ORA-13). « Voir la solution » = fin comparative, pas une défaite.
-// Le descripteur (`js/game.js`) reste sur le moteur duel v1 jusqu'à ORA-13.
+// ORA-18 (DESIGN.md §17) : formes posées. `pieces` = gemmes du joueur `{ id, o, x, y }` (au plus un par id, ordre de pose) ;
+// leurs contours se fusionnent aux notes manuelles (`mergeNotes`) pour la validation, le verrouillage et l'écart de fin. Un coup
+// = une case de l'empreinte d'une forme dont la note fusionnée change (H-ORA-14).
 import { mulberry32, seedState } from '../../common/engine/rng.js';
-import { parseCell } from './coords.js';
-import { gemColor } from './gems.js';
-import { NOTE_COLORS, checkColors, setNote } from './outline.js';
+import { WIDTH, HEIGHT, parseCell } from './coords.js';
+import { gemColor, shapeOf } from './gems.js';
+import { NOTE_COLORS, checkColors, setNote, gemOutline, mergeNotes } from './outline.js';
 import { cellContents, randomPlacement } from './placement.js';
 import { traceRay } from './rays.js';
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 export const MODES = ['facile', 'normal'];
 export const REASONS = ['solved', 'reveal'];
 
@@ -27,6 +29,10 @@ export function parseAction(raw) {
     case 'note':
       return typeof raw.cell === 'string' && typeof raw.color === 'string' && typeof raw.mask === 'number'
         ? { type: 'note', cell: raw.cell, color: raw.color, mask: raw.mask } : null;
+    case 'piece':
+      return typeof raw.id === 'string' && isInt(raw.o) && isInt(raw.x) && isInt(raw.y)
+        ? { type: 'piece', id: raw.id, o: raw.o, x: raw.x, y: raw.y } : null;
+    case 'piece-remove': return typeof raw.id === 'string' ? { type: 'piece-remove', id: raw.id } : null;
     case 'undo': return { type: 'undo' };
     case 'reveal': return { type: 'reveal' };
     default: return null;
@@ -44,7 +50,7 @@ export function createGame({ seed, names, seatCount, settings, mode } = {}) {
   const board = randomPlacement(mulberry32(seedState(seed)));
   return {
     v: STATE_VERSION, seatCount: 1, rng: seedState(seed), names: (names ?? []).slice(0, 1),
-    mode: m, phase: 'play', board, rays: [], cells: [], notes: [], history: [], moves: 0,
+    mode: m, phase: 'play', board, rays: [], cells: [], notes: [], pieces: [], history: [], moves: 0,
     locked: Object.fromEntries(NOTE_COLORS.map((c) => [c, false])), over: null,
   };
 }
@@ -58,7 +64,7 @@ function finish(state, reason, events) {
 /** Après un coup : verrouillage (facile) des couleurs devenues exactes, puis validation complète (tous modes). */
 function afterMove(state, events) {
   let s = state;
-  const status = checkColors(s.notes, s.board);
+  const status = checkColors(mergeNotes(s.notes, s.pieces), s.board);
   if (s.mode === 'facile') {
     for (const color of NOTE_COLORS) {
       if (s.locked[color] || status[color] !== 'exact') continue;
@@ -72,6 +78,17 @@ function afterMove(state, events) {
     return finish(s, 'solved', [...events, { type: 'solved', moves: s.moves, questions: questionsOf(s) }]);
   }
   return { ok: true, state: s, events };
+}
+
+/** Coups d'un changement de forme (H-ORA-14) : cases de son empreinte (avant ∪ après) dont la note fusionnée de sa couleur change. */
+function pieceMoves(state, color, gems, pieces) {
+  const cells = new Set(gems.flatMap((g) => (g ? gemOutline(g).map((s) => s.cell) : [])));
+  const masks = (list) => new Map(mergeNotes(state.notes, list).filter((n) => n.color === color).map((n) => [n.cell, n.mask]));
+  const a = masks(state.pieces);
+  const b = masks(pieces);
+  let k = 0;
+  for (const c of cells) if ((a.get(c) ?? 0) !== (b.get(c) ?? 0)) k++;
+  return k;
 }
 
 export function applyAction(state, seat, raw) {
@@ -107,15 +124,41 @@ export function applyAction(state, seat, raw) {
     const before = i < 0 ? 0 : state.notes[i].mask;
     if (before === mask) return { ok: true, state, events: [] }; // popup validée sans changement : pas un coup
     const notes = setNote(state.notes, cell, color, mask); // arêtes partagées : le côté posé apparaît sur la case voisine
-    const s = { ...state, notes, history: [...state.history, { cell, color, before, after: mask }], moves: state.moves + 1 };
+    const s = { ...state, notes, history: [...state.history, { kind: 'note', cell, color, before, after: mask }], moves: state.moves + 1 };
     return afterMove(s, [{ type: 'note', cell, color, mask, moves: s.moves }]);
   }
   if (action.type === 'undo') {
     const last = state.history[state.history.length - 1];
     if (!last) return fail('empty-history');
-    if (state.locked[last.color]) return fail('locked');
+    if (state.locked[last.kind === 'piece' ? gemColor(last) : last.color]) return fail('locked'); // ORA-18 : une forme d'une couleur verrouillée ne se reprend pas
+    if (last.kind === 'piece') {
+      const others = state.pieces.filter((p) => p.id !== last.id);
+      const at = last.before ? Math.min(last.index, others.length) : 0;
+      const pieces = last.before ? [...others.slice(0, at), last.before, ...others.slice(at)] : others;
+      return { ok: true, state: { ...state, pieces, history: state.history.slice(0, -1), moves: state.moves - last.moves }, events: [] };
+    }
     const notes = setNote(state.notes, last.cell, last.color, last.before);
     return { ok: true, state: { ...state, notes, history: state.history.slice(0, -1), moves: state.moves - 1 }, events: [] };
+  }
+  // ORA-18 : poser, déplacer, tourner (`piece`) ou retirer (`piece-remove`) une forme. Pas de contrôle de chevauchement (indice interdit).
+  if (action.type === 'piece' || action.type === 'piece-remove') {
+    const color = gemColor(action);
+    if (!color) return fail('bad-gem');
+    const box = action.type === 'piece' ? shapeOf(action) : null;
+    if (action.type === 'piece' && (!box || action.x % 2 !== 0 || action.y % 2 !== 0)) return fail('bad-placement');
+    if (action.type === 'piece' && (action.x < 0 || action.y < 0 || action.x + box.w > WIDTH || action.y + box.h > HEIGHT)) return fail('out-of-board');
+    if (state.locked[color]) return fail('locked');
+    const cur = state.pieces.find((p) => p.id === action.id);
+    if (action.type === 'piece' ? cur?.o === action.o && cur.x === action.x && cur.y === action.y : !cur) return { ok: true, state, events: [] };
+    const after = action.type === 'piece' ? { id: action.id, o: action.o, x: action.x, y: action.y } : null;
+    const i = state.pieces.findIndex((p) => p.id === action.id);
+    const before = i < 0 ? null : state.pieces[i];
+    const index = i < 0 ? state.pieces.length : i;
+    const pieces = after ? (i < 0 ? [...state.pieces, after] : state.pieces.map((p) => (p.id === action.id ? after : p))) : state.pieces.filter((p) => p.id !== action.id);
+    const moves = pieceMoves(state, color, [before, after], pieces);
+    // rien ne change = 0 coup, pas d'entrée d'historique
+    const s = { ...state, pieces, history: moves ? [...state.history, { kind: 'piece', id: action.id, index, before, after, moves }] : state.history, moves: state.moves + moves };
+    return afterMove(s, [action.type === 'piece' ? { type: 'piece', ...after, moves: s.moves } : { type: 'piece-removed', id: action.id, moves: s.moves }]);
   }
   // reveal : « Voir la solution », fin comparative (pas une défaite)
   return finish(state, 'reveal', [{ type: 'revealed' }]);
@@ -126,7 +169,7 @@ export function viewFor(state, seat) {
   return {
     v: state.v, phase: state.phase, mode: state.mode, seatCount: state.seatCount,
     rays: state.rays.map((r) => ({ ...r })), cells: state.cells.map((c) => ({ ...c })),
-    notes: state.notes.map((n) => ({ ...n })), moves: state.moves, questions: questionsOf(state),
+    notes: state.notes.map((n) => ({ ...n })), pieces: state.pieces.map((p) => ({ ...p })), moves: state.moves, questions: questionsOf(state),
     locked: { ...state.locked }, over: state.over ? { ...state.over } : null,
     board: over ? state.board.map((g) => ({ ...g })) : null,
     // ORA-13 : gemmes des couleurs verrouillées (contour entièrement déduit, H-ORA-13) — l'écran facile les dessine remplies.
@@ -138,9 +181,10 @@ export function viewFor(state, seat) {
 export const currentSeat = (state) => (state.phase === 'play' ? 0 : null);
 export const isOver = (state) => state.phase === 'over';
 
-/** Par défense : liste blanche de types et de champs (aucune coordonnée de gemme). */
+/** Par défense : liste blanche de types et de champs (aucune coordonnée de gemme de la mine ; `piece` porte la forme du joueur). */
 const EVENT_FIELDS = {
   ray: ['from', 'exit', 'color'], cell: ['cell', 'color'], note: ['cell', 'color', 'mask', 'moves'],
+  piece: ['id', 'o', 'x', 'y', 'moves'], 'piece-removed': ['id', 'moves'],
   locked: ['color'], solved: ['moves', 'questions'], revealed: [], over: ['reason'],
 };
 export const redactEvents = (events) => events.flatMap((e) => {

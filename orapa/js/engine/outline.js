@@ -189,3 +189,36 @@ export function diff(notes, board) {
     wrongColor: [...noted[c]].filter((k) => realAny.has(k) && realColor.get(k) !== c).sort(),
   }]));
 }
+
+/** Notes des formes posées (ORA-18, DESIGN.md §17.2) : contour de chaque gemme agrégé par (couleur, case), avec le reflet des
+ * côtés sur la case voisine (comme `setNote`, ORA-16) ; posées par OU. */
+export function pieceNotes(pieces) {
+  const m = new Map();
+  const put = (cell, color, bit) => {
+    const k = `${cell} ${color}`;
+    const cur = m.get(k);
+    m.set(k, cur ? { ...cur, mask: cur.mask | bit } : { cell, color, mask: bit });
+  };
+  for (const gem of pieces) {
+    const color = gemColor(gem);
+    if (!color) continue;
+    for (const s of gemOutline(gem)) {
+      put(s.cell, color, STROKE_BITS[s.stroke]);
+      const e = sharedEdge(s.cell, s.stroke);
+      if (e) put(e.cell, color, STROKE_BITS[e.stroke]);
+    }
+  }
+  return [...m.values()];
+}
+
+/** Notes manuelles ⊕ notes des formes posées : la note effective d'une couleur (validation, verrouillage, écart, écran). */
+export function mergeNotes(notes, pieces = []) {
+  const m = new Map();
+  for (const n of [...notes, ...pieceNotes(pieces)]) {
+    const k = `${n.cell} ${n.color}`;
+    if (!n.mask) continue;
+    const cur = m.get(k);
+    m.set(k, cur ? { ...cur, mask: cur.mask | n.mask } : { cell: n.cell, color: n.color, mask: n.mask });
+  }
+  return [...m.values()];
+}

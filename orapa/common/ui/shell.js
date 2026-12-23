@@ -111,6 +111,7 @@ export function startShell(rawGame, opts = {}) {
   let soloForm = null;
   let lastSolo = null;
   let usedSeed = false;
+  let lastEndData; // données de fin de la partie terminée (écran Partie démonté : un second showEnd les restitue)
 
   // --- Historique -----------------------------------------------------------------------------------------------------
   const history = opts.history ?? (ui.backButton ? win?.history ?? null : null) ?? null;
@@ -118,11 +119,14 @@ export function startShell(rawGame, opts = {}) {
   let navigating = false; // intention en cours d'application : les changements d'écran ne poussent pas d'entrée
   let pending = null; // action à exécuter une fois revenu à la racine
   let panel = null; // intention du panneau ouvert par l'écran Partie (entrée non encore consommée)
+  let consuming = false; // `back()` a demandé history.back() pour consommer une entrée de panneau : popstate à venir
   let overlay = null; // confirmation « Quitter la partie ? » : aucune entrée d'historique
 
   const pushHistory = (intent) => { if (history) history.pushState({ orapa: { n: ++depth, ...intent } }, ''); };
-  /** Comme « Retour » : consomme l'entrée courante quand elle existe (panneau ouvert), sinon fait l'action directement. */
-  const back = (fallback) => { if (history && panel) history.back(); else fallback?.(); };
+  /** Comme « Retour » : consomme l'entrée courante quand elle existe (panneau ouvert), sinon fait l'action directement.
+   * L'entrée est désignée « en cours de consommation » : si un nouveau panneau est poussé avant le `popstate` (fin de partie
+   * gagnée : la dernière note validée ouvre la demande de nom), ce `popstate` est périmé et ignoré (voir `applyIntent`). */
+  const back = (fallback) => { if (history && panel) { consuming = true; panel = null; history.back(); } else fallback?.(); };
   /** Retour à l'accueil en consommant toutes les entrées (un seul popstate, à la racine), sinon directement. */
   const backHome = (action = leave) => { if (history && depth > 0) { pending = action; history.go(-depth); } else action(); };
   /** Vue terminée : `over` (booléen ou objet non nul) ou `phase === 'over'`, selon le moteur du jeu. */
@@ -197,7 +201,7 @@ export function startShell(rawGame, opts = {}) {
       host = host.querySelector('.stage');
       stageHandle = installStage(host, win);
     }
-    gameHandle = ui.mountGame(host, controller, ctx) ?? null;
+    gameHandle = ui.mountGame(host, controller, ctx, { storage: opts.storage, clock: opts.clock }) ?? null; // `opts` : mêmes injections que le store et le contrôleur (meilleurs scores du jeu)
     mounted = true;
   }
 
@@ -221,7 +225,7 @@ export function startShell(rawGame, opts = {}) {
 
   function showEnd(view) {
     // `gameHandle.endData()` (facultatif) : ce que l'écran Partie veut transmettre à l'écran Fin avant d'être démonté (ex. notes).
-    const endData = mounted ? gameHandle?.endData?.() : undefined;
+    const endData = mounted ? (lastEndData = gameHandle?.endData?.()) : lastEndData;
     unmountGame();
     const replay = mode === 'solo' || mode === 'host';
     el('end').innerHTML = `${ui.renderEnd(view, ctx, endData)}<p class="end-actions">`
@@ -237,6 +241,7 @@ export function startShell(rawGame, opts = {}) {
   }
 
   function shutdown() {
+    lastEndData = undefined;
     for (const fn of cleanups) fn();
     cleanups = [];
     unmountGame();
@@ -279,6 +284,8 @@ export function startShell(rawGame, opts = {}) {
 
   /** `popstate` : applique l'intention lue dans `state.orapa`, en arrière comme en avant. */
   function applyIntent(intent) {
+    if (consuming && panel) { consuming = false; depth--; return; } // popstate périmé : l'entrée consommée a été remplacée par un panneau plus récent
+    consuming = false;
     depth = intent?.n ?? 0;
     if (intent && !intent.screen) intent = { ...intent, screen: intent.panel ? 'game' : current }; // panneau de l'écran courant
     navigating = true;
