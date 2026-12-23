@@ -30,7 +30,7 @@
 /* Journal toujours visible (section, plus de <details>) : liste défilante sur téléphone, colonne droite entière à partir de 700 px */
 .ora-journal { border: 1px solid #d9d2c3; border-radius: 0.6rem; background: var(--panel, #fff); text-align: left; }
 .ora-journal-title { margin: 0; padding: 0.5rem 0.8rem; font-size: 1rem; font-weight: 600; border-bottom: 1px solid #eee7d8; }
-.ora-log { margin: 0; padding: 0.4rem 0.8rem 0.5rem 2rem; font-size: 0.9rem; max-height: 9rem; overflow-y: auto; }
+.ora-log { list-style: none; margin: 0; padding: 0.4rem 0.8rem 0.5rem; font-size: 0.9rem; max-height: 9rem; overflow-y: auto; }
 .ora-log li[data-last] { font-weight: 600; }
 .ora-journal-empty { padding: 0 0.8rem 0.6rem; min-height: 0; }
 .ora-swatch-btn { position: relative; width: 2.75rem; height: 2.75rem; border-radius: 0.5rem; border: 3px solid #d9d2c3; background: var(--swatch); cursor: pointer; font-size: 1.3rem; font-weight: 700; color: var(--ora-ink); }

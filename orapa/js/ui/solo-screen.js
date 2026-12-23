@@ -94,9 +94,10 @@ export const lasersSent = (n) => `${n} laser${n > 1 ? 's' : ''} envoyé${n > 1 ?
  * numéro = marqueur du plateau (ordre du moteur), `data-last` = dernier envoyé. */
 export function journalHtml(view) {
   const rays = view.log.filter((e) => e.type === 'ray');
-  const lines = rays.map((e, i) => ({ e, i })).reverse()
+  const lines = rays // du plus récent au plus ancien, sans numéro de liste (ORA-16) ; « Laser n » = marqueur du plateau
+  .map((e, i) => ({ e, i })).reverse()
     .map(({ e, i }) => `<li${i === rays.length - 1 ? ' data-last' : ''}>Laser ${i + 1} depuis ${esc(e.from)} → sorti en ${esc(e.exit ?? '—')} : ${esc(COLOR_LABELS[asMask(e.color)] ?? 'inconnu')}</li>`);
-  return `<section class="ora-journal" data-journal aria-label="Lasers envoyés"><h3 class="ora-journal-title">Lasers envoyés (${rays.length})</h3>${lines.length ? `<ol class="ora-log">${lines.join('')}</ol>` : '<p class="ora-journal-empty">Aucun laser envoyé pour l’instant.</p>'}</section>`;
+  return `<section class="ora-journal" data-journal aria-label="Lasers envoyés"><h3 class="ora-journal-title">Lasers envoyés (${rays.length})</h3>${lines.length ? `<ul class="ora-log">${lines.join('')}</ul>` : '<p class="ora-journal-empty">Aucun laser envoyé pour l’instant.</p>'}</section>`;
 }
 
 /** Bandeau : mode et nombre de lasers envoyés (les notes restent lisibles via `data-moves`). */
